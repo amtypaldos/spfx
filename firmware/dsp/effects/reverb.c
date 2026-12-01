@@ -65,12 +65,13 @@ static const uint32_t caps[NL] = {CAP0, CAP1, CAP2, CAP3};
 
 static void update(rev_t *s)
 {
-	s->rt60 = fx_param_map(&P[0], s->p[0]);
+	/* Decay is a log parameter, min * (max/min)^norm: 0.3 * 2^(norm * log2(40)) */
+	s->rt60 = 0.3f * fx_exp2(fx_clamp(s->p[0], 0.0f, 1.0f) * 5.3219281f);
 	s->size_scale = 0.4f + 1.0f * fx_param_map(&P[1], s->p[1]) * 0.01f;
 	float d = fx_param_map(&P[2], s->p[2]) * 0.01f;
-	float fc = 12000.0f * powf(1500.0f / 12000.0f, d);
+	float fc = 12000.0f * fx_exp2(-3.0f * d); /* 12 kHz .. 1.5 kHz (1500/12000 = 2^-3) */
 	if (fc > 0.45f * s->srd) fc = 0.45f * s->srd;
-	s->damp_a = 1.0f - expf(-2.0f * FX_PI * fc / s->srd);
+	s->damp_a = 1.0f - fx_exp2(-2.0f * FX_PI * fc / s->srd * 1.4426950f);
 	s->pre_samples = fx_param_map(&P[3], s->p[3]) * 0.001f * s->srd;
 	float k = s->srd / 48000.0f;
 	for (int i = 0; i < NL; i++) s->len_tgt[i] = (float)base_len[i] * s->size_scale * k;
@@ -138,6 +139,16 @@ static inline float line_rd(const float *buf, int32_t cap, int32_t w, float d)
 	return buf[a] + fr * (buf[b] - buf[a]);
 }
 
+/* Same read for a delay whose integer part k and fraction fr are fixed for the block. */
+static inline float line_rd_k(const float *buf, int32_t cap, int32_t w, int32_t k, float fr)
+{
+	int32_t a = w - k;
+	if (a < 0) a += cap;
+	int32_t b = a - 1;
+	if (b < 0) b += cap;
+	return buf[a] + fr * (buf[b] - buf[a]);
+}
+
 static inline float clampd(float d, uint32_t cap)
 {
 	float hi = (float)cap - 3.0f;
@@ -168,6 +179,8 @@ static void process(void *st, float *l, float *r, int n)
 	int32_t w0 = (int32_t)s->w[0], w1 = (int32_t)s->w[1], w2 = (int32_t)s->w[2], w3 = (int32_t)s->w[3];
 	const float d0 = clampd(s->len_cur[0], s->cap[0]), d2 = clampd(s->len_cur[2], s->cap[2]);
 	const float l1 = clampd(s->len_cur[1], s->cap[1]), l3 = clampd(s->len_cur[3], s->cap[3]);
+	const int32_t k0 = (int32_t)d0, k2 = (int32_t)d2;
+	const float fr0 = d0 - (float)k0, fr2 = d2 - (float)k2;
 	const float g0 = s->g[0], g1 = s->g[1], g2 = s->g[2], g3 = s->g[3];
 	const float a = s->damp_a;
 	float lp0 = s->lp[0], lp1 = s->lp[1], lp2 = s->lp[2], lp3 = s->lp[3];
@@ -181,14 +194,18 @@ static void process(void *st, float *l, float *r, int n)
 	int ph = s->ph;
 	float acc = s->acc;
 	float yl0 = s->yl0, yr0 = s->yr0, yl1 = s->yl1, yr1 = s->yr1;
-	const float frac[DEC] = {0.25f, 0.5f, 0.75f, 1.0f};
+	/* output: linear from the previous to the newest network sample, as a running add
+	 * (frame ph of DEC sits at (ph+1)/DEC of the way) */
+	const float inv = 1.0f / (float)DEC;
+	float dl = (yl1 - yl0) * inv, dr = (yr1 - yr0) * inv;
+	float ol = yl0 + dl * (float)(ph + 1), or_ = yr0 + dr * (float)(ph + 1);
 
 	for (int i = 0; i < n; i++) {
 		acc += l[i] + r[i];
-		/* output: linear from the previous to the newest network sample */
-		float f = frac[ph];
-		l[i] = yl0 + f * (yl1 - yl0);
-		r[i] = yr0 + f * (yr1 - yr0);
+		l[i] = ol;
+		r[i] = or_;
+		ol += dl;
+		or_ += dr;
 		if (++ph < DEC) continue;
 		ph = 0;
 
@@ -217,9 +234,9 @@ static void process(void *st, float *l, float *r, int n)
 		x = z + 0.6f * v;
 		if (++i2 >= AP2) i2 = 0;
 
-		float r0 = line_rd(b0, c0, w0, d0);
+		float r0 = line_rd_k(b0, c0, w0, k0, fr0);
 		float r1 = line_rd(b1, c1, w1, l1 + m1);
-		float r2 = line_rd(b2, c2, w2, d2);
+		float r2 = line_rd_k(b2, c2, w2, k2, fr2);
 		float r3 = line_rd(b3, c3, w3, l3 + m2);
 		m1 += dm1;
 		m2 += dm2;
@@ -243,6 +260,10 @@ static void process(void *st, float *l, float *r, int n)
 		yr0 = yr1;
 		yl1 = 0.5f * (lp0 + lp1 - lp2 - lp3);
 		yr1 = 0.5f * (lp0 - lp1 + lp2 - lp3);
+		dl = (yl1 - yl0) * inv;
+		dr = (yr1 - yr0) * inv;
+		ol = yl0 + dl;
+		or_ = yr0 + dr;
 	}
 	s->w[0] = (uint32_t)w0; s->w[1] = (uint32_t)w1; s->w[2] = (uint32_t)w2; s->w[3] = (uint32_t)w3;
 	s->lp[0] = fx_flush(lp0); s->lp[1] = fx_flush(lp1); s->lp[2] = fx_flush(lp2); s->lp[3] = fx_flush(lp3);

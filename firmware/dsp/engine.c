@@ -655,7 +655,11 @@ static void process_chunk(engine_t *e, float *L, float *R, int n)
 		}
 
 		/* effect input (L/R stay untouched: they are the dry signal for the mix) */
-		if (ic == in_t) {
+		if (ic == 1.0f && in_t == 1.0f) {
+			/* x * 1.0f is x bit for bit: a plain word copy */
+			fx_copy32(wl, L, (uint32_t)n);
+			fx_copy32(wr, R, (uint32_t)n);
+		} else if (ic == in_t) {
 			for (int i = 0; i < n; i++) {
 				wl[i] = L[i] * ic;
 				wr[i] = R[i] * ic;
@@ -757,34 +761,65 @@ void engine_process(engine_t *e, const float *in_l, const float *in_r, float *ou
 		/* config hand-over: only here, at the start of a chunk, on this thread */
 		apply_pending(e, 0);
 
-		/* input: NaN/Inf screen once per chunk (a sum is non-finite iff a term is, or it
-		 * overflowed), then gain, peak and clip count with everything in registers */
-		float chk = 0.0f;
-		for (int i = 0; i < m; i++) chk += il[i] + ir[i];
-		int bad = fx_bad(chk);
+		/* input: gain, peak (as the integer bits of |x|, which order like the float for finite
+		 * x) and the NaN/Inf screen (a sum is non-finite iff a term is, or it overflowed) in one
+		 * pass. Only if the screen trips is the chunk redone with the bad samples zeroed. */
 		float g_t = in_gain_target(e);
-		float ig = e->ingain_cur, k_gain = e->k_gain;
+		const float ig0 = e->ingain_cur, k_gain = e->k_gain;
+		float ig = ig0;
 		float ipk = 0.0f;
 		uint32_t clips = 0;
 		int ig_const = ig == g_t;
-		/* peaks as the integer bits of |x| (orders like the float for finite x >= 0) */
 		uint32_t pk_bits = 0;
-		for (int i = 0; i < m; i++) {
-			float a = il[i], b = ir[i];
-			if (bad) {
+		float chk = 0.0f;
+		if (ig_const) {
+			for (int i = 0; i < m; i++) {
+				float a = il[i], b = ir[i];
+				uint32_t ua, ub;
+				memcpy(&ua, &a, 4);
+				memcpy(&ub, &b, 4);
+				ua &= 0x7FFFFFFFu;
+				ub &= 0x7FFFFFFFu;
+				if (ua > pk_bits) pk_bits = ua;
+				if (ub > pk_bits) pk_bits = ub;
+				chk += a + b;
+				L[i] = a * ig;
+				R[i] = b * ig;
+			}
+		} else {
+			for (int i = 0; i < m; i++) {
+				float a = il[i], b = ir[i];
+				uint32_t ua, ub;
+				memcpy(&ua, &a, 4);
+				memcpy(&ub, &b, 4);
+				ua &= 0x7FFFFFFFu;
+				ub &= 0x7FFFFFFFu;
+				if (ua > pk_bits) pk_bits = ua;
+				if (ub > pk_bits) pk_bits = ub;
+				chk += a + b;
+				ig += k_gain * (g_t - ig);
+				L[i] = a * ig;
+				R[i] = b * ig;
+			}
+		}
+		if (fx_bad(chk)) {
+			ig = ig0;
+			pk_bits = 0;
+			for (int i = 0; i < m; i++) {
+				float a = il[i], b = ir[i];
 				if (fx_bad(a)) a = 0.0f;
 				if (fx_bad(b)) b = 0.0f;
+				uint32_t ua, ub;
+				memcpy(&ua, &a, 4);
+				memcpy(&ub, &b, 4);
+				ua &= 0x7FFFFFFFu;
+				ub &= 0x7FFFFFFFu;
+				if (ua > pk_bits) pk_bits = ua;
+				if (ub > pk_bits) pk_bits = ub;
+				if (!ig_const) ig += k_gain * (g_t - ig);
+				L[i] = a * ig;
+				R[i] = b * ig;
 			}
-			uint32_t ua, ub;
-			memcpy(&ua, &a, 4);
-			memcpy(&ub, &b, 4);
-			ua &= 0x7FFFFFFFu;
-			ub &= 0x7FFFFFFFu;
-			if (ua > pk_bits) pk_bits = ua;
-			if (ub > pk_bits) pk_bits = ub;
-			if (!ig_const) ig += k_gain * (g_t - ig);
-			L[i] = a * ig;
-			R[i] = b * ig;
 		}
 		memcpy(&ipk, &pk_bits, 4);
 		if (ipk >= 0.999f) {
@@ -808,15 +843,34 @@ void engine_process(engine_t *e, const float *in_l, const float *in_r, float *ou
 		uint32_t oclips = 0;
 		float *ol = out_l + done, *orr = out_r + done;
 		if (mg == mg_t && dk == dk_t) {
+			/* steady gain: scale and track the peak bits only; the limiter and the clip count
+			 * run (on the stored values, exactly as before) only if the chunk reaches 0.8 */
 			const float g = mg * dk;
+			uint32_t opk_bits = 0;
 			for (int i = 0; i < m; i++) {
 				float a = L[i] * g, b = R[i] * g;
-				float pa = fabsf(a), pb = fabsf(b);
-				float p = pa > pb ? pa : pb;
-				if (p > opk) opk = p;
-				if (p > 1.0f) oclips++;
-				ol[i] = p < 0.8f ? a : soft_limit(a);
-				orr[i] = p < 0.8f ? b : soft_limit(b);
+				uint32_t ua, ub;
+				memcpy(&ua, &a, 4);
+				memcpy(&ub, &b, 4);
+				ua &= 0x7FFFFFFFu;
+				ub &= 0x7FFFFFFFu;
+				if (ua > opk_bits) opk_bits = ua;
+				if (ub > opk_bits) opk_bits = ub;
+				ol[i] = a;
+				orr[i] = b;
+			}
+			if (opk_bits < 0x3F4CCCCDu) { /* bits of 0.8f: every |sample| below it */
+				memcpy(&opk, &opk_bits, 4);
+			} else {
+				for (int i = 0; i < m; i++) {
+					float a = ol[i], b = orr[i];
+					float pa = fabsf(a), pb = fabsf(b);
+					float p = pa > pb ? pa : pb;
+					if (p > opk) opk = p;
+					if (p > 1.0f) oclips++;
+					ol[i] = p < 0.8f ? a : soft_limit(a);
+					orr[i] = p < 0.8f ? b : soft_limit(b);
+				}
 			}
 		} else {
 			for (int i = 0; i < m; i++) {
