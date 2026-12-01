@@ -15,7 +15,7 @@ unofficial hobby project. not affiliated with Teenage Engineering or Kano.
 development firmware.
 
 - **current:** [`v2026.11.25`](https://github.com/amtypaldos/spfx/releases). tested by the owner: works decently well, some minor bugs.
-- **newest:** `v2026.11.25.2` (pre-release, not run on hardware). adds the jack-level switch.
+- **newest:** `v2026.11.25.2` (owner report: works really well). adds the jack-level switch.
 
 details and test history: [docs/STATUS.md](docs/STATUS.md).
 

@@ -2,14 +2,17 @@
 
 Evidence key: **[HW]** observed on the owner's SP-1 (owner-run; see the hardware log). **[HOST]** verified by automated tests on a development Mac. **[SRC]** from upstream source/docs or our own build output. **[UNTESTED]** built but never run. **[TODO]** not started. **[HW, owner report]** is the owner's summary by chat, with no console log or itemised results recorded.
 
-**Current state (2026-11-25):** the newest release is `v2026.11.25.2` (GitHub pre-release, NOT RUN ON HARDWARE: adds the
-VOL+/VOL- hold for the jack level). The owner report below is for `v2026.11.25`: the integrated
+**Current state (2026-12-01):** the newest release is `v2026.11.25.2` (adds the VOL+/VOL- hold for the jack level). Owner report
+(2026-12-01, by chat): "this works REALLY WELL now" on `sp1fx-2026.11.25.2` [HW, owner report]: no console log, nothing itemised,
+and it is not stated whether the jack-level hold itself was exercised. The earlier owner report is for `v2026.11.25`: the integrated
 firmware (that image) and the companion work decently well, with some minor bugs that are not yet itemised
 [HW, owner report]. Not covered by that report and unchanged: sync with external gear (not separately confirmed),
 image B (USB audio return to host, a separate bring-up image), Windows (expected not to work), and every calculated or
 uncalibrated value (jack levels, battery %, declared effect CPU costs).
 
-## 2026.11.25.2 (newest, pre-release) -- NOT RUN ON HARDWARE
+## 2026.11.25.2 (newest) -- run on hardware, owner report only
+
+Owner report 2026-12-01: works "really well" [HW, owner report]; no console log, not itemised. Items below marked [HOST] were not individually confirmed on hardware.
 
 `sp1fx-2026.11.25.2.bin`, SHA-256 `82eda0052c157e5242497d4d62065a6aaa6c6ab2c4c27f7059dc112e969ad0b8`,
 154,364 B, check PASS, reproducible, 0 warnings; host suites pass, companion 63/63.
