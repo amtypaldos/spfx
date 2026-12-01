@@ -157,6 +157,13 @@ stage() {
   local out="$1" bin="$1/zephyr/zephyr.bin" name dest="$REPO/flash-ready"
   name="$(strings -a "$bin" | grep -m1 -oE '^sp1fx-[0-9][0-9.]*$' || true)"
   [ -n "$name" ] || name="sp1fx-${APP_NAME#zephyr_}"
+  # A build that is not exactly a tagged, clean tree gets the first 8 hex digits of its own
+  # SHA-256 in the name, so it can never overwrite or be mistaken for a released image that
+  # carries the same version string.
+  if ! git -C "$REPO" describe --exact-match --tags HEAD > /dev/null 2>&1 \
+     || [ -n "$(git -C "$REPO" status --porcelain -- firmware 2> /dev/null)" ]; then
+    name="$name-$(shasum -a 256 "$bin" | cut -c1-8)"
+  fi
   mkdir -p "$dest"
   cp "$bin" "$dest/$name.bin"
   cp "$out/zephyr/zephyr.elf" "$dest/$name.elf"
