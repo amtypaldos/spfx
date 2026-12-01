@@ -5,7 +5,8 @@
 # talks to a device; it has no flash/runner step on purpose).
 #
 #   firmware/scripts/build_firmware.sh setup        # create pinned toolchain (downloads)
-#   firmware/scripts/build_firmware.sh [build] [DIR] # clean build + check_image.py
+#   firmware/scripts/build_firmware.sh [build] [DIR] # clean build + check_image.py;
+#                                                   # without DIR also copies the image to flash-ready/
 #   firmware/scripts/build_firmware.sh repro        # two clean builds, compare SHA-256
 #
 # Options (before the command):
@@ -150,6 +151,21 @@ build() {
   shasum -a 256 "$out/zephyr/zephyr.bin"
 }
 
+# Copy the built image into <repo>/flash-ready/ (gitignored) under a readable
+# name and refresh its SHA256SUMS. Copy only: nothing here flashes anything.
+stage() {
+  local out="$1" bin="$1/zephyr/zephyr.bin" name dest="$REPO/flash-ready"
+  name="$(strings -a "$bin" | grep -m1 -oE '^sp1fx-[0-9][0-9.]*$' || true)"
+  [ -n "$name" ] || name="sp1fx-${APP_NAME#zephyr_}"
+  mkdir -p "$dest"
+  cp "$bin" "$dest/$name.bin"
+  cp "$out/zephyr/zephyr.elf" "$dest/$name.elf"
+  ( cd "$dest" && { grep -v -F -e " $name.bin" -e " $name.elf" SHA256SUMS 2>/dev/null || true
+                    shasum -a 256 "$name.bin" "$name.elf"; } > SHA256SUMS.new \
+    && mv SHA256SUMS.new SHA256SUMS )
+  echo "staged: $dest/$name.bin (+ .elf, SHA256SUMS)"
+}
+
 repro() {
   local a="$REPO/build/firmware/repro_${APP_NAME}_a" b="$REPO/build/firmware/repro_${APP_NAME}_b"
   build "$a" > /dev/null
@@ -179,7 +195,10 @@ fi
 cmd="${1:-build}"
 case "$cmd" in
   setup) setup ;;
-  build) shift || true; build "${1:-}" ;;
+  build) shift || true
+         build "${1:-}"
+         # default output dir only: also stage into flash-ready/
+         if [ -z "${1:-}" ]; then stage "$REPO/build/firmware/$APP_NAME"; fi ;;
   repro) repro ;;
   verify) verify_pins ;;
   *) die "usage: $0 [--app NAME] [--no-usb] [setup|build [DIR]|repro|verify]" ;;
