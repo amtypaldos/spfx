@@ -15,8 +15,8 @@ typedef struct {
 } filter_t;
 
 static const fx_param_desc P[4] = {
-	{"Cutoff", "Hz", 20.0f, 20000.0f, 1500.0f, FX_SCALE_LOG, 0},
-	{"Resonance", "%", 0.0f, 100.0f, 40.0f, FX_SCALE_LIN, 0},
+	{"Cutoff", "Hz", 20.0f, 20000.0f, 900.0f, FX_SCALE_LOG, 0},
+	{"Resonance", "%", 0.0f, 100.0f, 50.0f, FX_SCALE_LIN, 0},
 	{"Drive", "%", 0.0f, 100.0f, 0.0f, FX_SCALE_LIN, 0},
 	{"Type", "", 0.0f, 3.0f, 0.0f, FX_SCALE_STEP, "Low-pass,High-pass,Band-pass,Notch"},
 };

@@ -18,17 +18,17 @@ typedef struct {
 } md_t;
 
 static const fx_param_desc PC[4] = {
-	{"Rate", "Hz", 0.1f, 5.0f, 0.8f, FX_SCALE_LOG, 0},
-	{"Depth", "%", 0.0f, 100.0f, 50.0f, FX_SCALE_LIN, 0},
-	{"Feedback", "%", 0.0f, 70.0f, 0.0f, FX_SCALE_LIN, 0},
-	{"Stereo width", "%", 0.0f, 100.0f, 70.0f, FX_SCALE_LIN, 0},
+	{"Rate", "Hz", 0.1f, 5.0f, 1.0f, FX_SCALE_LOG, 0},
+	{"Depth", "%", 0.0f, 100.0f, 65.0f, FX_SCALE_LIN, 0},
+	{"Feedback", "%", 0.0f, 70.0f, 10.0f, FX_SCALE_LIN, 0},
+	{"Stereo width", "%", 0.0f, 100.0f, 80.0f, FX_SCALE_LIN, 0},
 };
 
 static const fx_param_desc PF[4] = {
-	{"Rate", "Hz", 0.02f, 10.0f, 0.25f, FX_SCALE_LOG, 0},
-	{"Depth", "%", 0.0f, 100.0f, 70.0f, FX_SCALE_LIN, 0},
-	{"Feedback", "%", -90.0f, 90.0f, 50.0f, FX_SCALE_LIN, 0},
-	{"Base delay", "ms", 0.2f, 6.0f, 1.5f, FX_SCALE_LOG, 0},
+	{"Rate", "Hz", 0.02f, 10.0f, 0.3f, FX_SCALE_LOG, 0},
+	{"Depth", "%", 0.0f, 100.0f, 85.0f, FX_SCALE_LIN, 0},
+	{"Feedback", "%", -90.0f, 90.0f, 60.0f, FX_SCALE_LIN, 0},
+	{"Base delay", "ms", 0.2f, 6.0f, 2.0f, FX_SCALE_LOG, 0},
 };
 
 static void update(md_t *s)

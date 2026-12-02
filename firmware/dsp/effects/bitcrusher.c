@@ -12,9 +12,9 @@ typedef struct {
 } bc_t;
 
 static const fx_param_desc P[4] = {
-	{"Bit depth", "bit", 1.0f, 16.0f, 8.0f, FX_SCALE_LIN, 0},
-	{"Sample rate", "Hz", 1000.0f, 48000.0f, 12000.0f, FX_SCALE_LOG, 0},
-	{"Tone", "%", 0.0f, 100.0f, 70.0f, FX_SCALE_LIN, 0},
+	{"Bit depth", "bit", 1.0f, 16.0f, 5.0f, FX_SCALE_LIN, 0},
+	{"Sample rate", "Hz", 1000.0f, 48000.0f, 6000.0f, FX_SCALE_LOG, 0},
+	{"Tone", "%", 0.0f, 100.0f, 75.0f, FX_SCALE_LIN, 0},
 	{"Output gain", "dB", -12.0f, 6.0f, 0.0f, FX_SCALE_LIN, 0},
 };
 
