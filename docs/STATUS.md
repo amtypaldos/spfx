@@ -12,6 +12,16 @@ firmware (that image) and the companion work decently well, with some minor bugs
 image B (USB audio return to host, a separate bring-up image), Windows (expected not to work), and every calculated or
 uncalibrated value (jack levels, battery %, declared effect CPU costs).
 
+## Experiment: overload guard limit 85 % -> 95 % [HOST build only, NOT RUN ON HARDWARE]
+
+`OVERLOAD_LIMIT_PCT` in `firmware/app/zephyr_sp1fx/src/main.c` (was a hard-coded 85). The guard still judges the MEAN over 32-block windows,
+3 windows in a row (about 128 ms), or 2 windows over 9/8 of the limit (now about 107 %); recovery needs the mean under 80 % of the limit
+(now 76 %). Why: on the owner's unit the unshed Filter, Bitcrusher, Flanger and Reverb chain measured 78-79 % of block time with window
+peaks to 86.6 % [HW, from the logs], the guard shed the Reverb at a 86.3 % window, and the owner saw the chain run at about 110 % without
+trouble [HW, owner report]. The `spk>85` counter and the flash-write deferral (`load_ok`) stay at 85 % on purpose: a flash erase stalls the
+CPU, so saves must not start in the 85-95 % zone. The console line reads `limit=95%`. What to watch: the USB `under=` / `ovr=` counters,
+STALL lines, `starve=`, and anything audible. If they rise with the limit, go back to 85 %.
+
 ## 2026.12.01 (unreleased): effects at wet 0 stop running, engine CPU savings, build id [HOST]; owner: works as expected [HW, owner report]
 
 Source: `firmware/dsp/engine.c` `process_chunk` (`WET_SILENT`, `SILENT_RAMP_MS`). Before, a slot whose fader (wet) was at 0 still ran
