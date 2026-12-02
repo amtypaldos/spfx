@@ -39,7 +39,7 @@ const q = (v) => n2u16(v);
 const requests = [
   ['hello', { type: T.HELLO }, 1, (m) => []],
   ['get_fx_3', { type: T.GET_FX, idx: 3 }, 2, (m) => [m.idx]],
-  ['get_fx_bad', { type: T.GET_FX, idx: 11 }, 3, (m) => [m.idx]],
+  ['get_fx_bad', { type: T.GET_FX, idx: 14 }, 3, (m) => [m.idx]],
   ['get_state', { type: T.GET_STATE }, 4, (m) => []],
   ['set_slot_fx', { type: T.SET_SLOT_FX, slot: 1, fx: 6 }, 5, (m) => [m.slot, m.fx]],
   ['set_param', { type: T.SET_PARAM, slot: 0, idx: 0, v: 0.25 }, 6, (m) => [m.slot, m.idx, q(m.v)]],
@@ -75,7 +75,7 @@ out.push(`#define GOLDEN_NREQ ${requests.length}`);
 out.push('');
 
 // ------------------------------------------------------------------ HELLO_RSP
-const hello = { type: T.HELLO_RSP, proto: 1, fw: 'sp1fx-golden', fxCount: 11, sampleRate: 48000, block: 64, poolBytes: 153600, cpuBudget: 850, caps: 0x17 };
+const hello = { type: T.HELLO_RSP, proto: 1, fw: 'sp1fx-golden', fxCount: 14, sampleRate: 48000, block: 64, poolBytes: 153600, cpuBudget: 850, caps: 0x17 };
 {
   const fr = buildFrame(hello, 1);
   const m = jsDecode(fr).msg;

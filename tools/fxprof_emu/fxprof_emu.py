@@ -179,18 +179,20 @@ def main():
         sys.stdout.flush()
 
 
-FX = ["None", "Filter", "Chorus", "Delay", "Reverb", "Saturation", "Flanger",
-      "Bitcrusher", "Tremolo", "Compressor", "TapeWobble"]
+FX = ["None", "LowPass", "Chorus", "Delay", "Reverb", "Saturation", "Flanger",
+      "Bitcrusher", "Tremolo", "Compressor", "TapeWobble", "HighPass", "BandPass", "Notch"]
 PRESETS = ["DubStation", "BoomBap", "House", "LoFiTape", "Ambient", "Preset6"]
 
 
 def case_label(i, n):
     if i == 0:
         return ("Clean", "clean")
-    if i <= 30:
+    nfx = len(FX) - 1
+    if i <= 3 * nfx:
         k = i - 1
         return (FX[1 + k // 3], ["def", "worst", "auto"][k % 3])
-    return (PRESETS[i - 31] if i - 31 < len(PRESETS) else f"preset{i - 31}", "preset")
+    j = i - 3 * nfx - 1
+    return (PRESETS[j] if j < len(PRESETS) else f"preset{j}", "preset")
 
 
 if __name__ == "__main__":

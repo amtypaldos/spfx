@@ -480,7 +480,7 @@ static void test_fx_desc_all(void)
 static void check_state_payload(const frm_t *r)
 {
 	const uint8_t *p = r->pay;
-	CHECK(r->len == G_STATE_PAYLOAD_LEN && r->len == 384); /* 383 + out_mode (rc4) */
+	CHECK(r->len == G_STATE_PAYLOAD_LEN && r->len == 480); /* 29 + 4*14*4*2 + ui_mode, edit_slot + out_mode (rc4) */
 	for (int s = 0; s < 4; s++) {
 		CHECK(p[s] == g_state_fx[s]);
 		CHECK(p[4 + s] == g_state_bypass[s]);
@@ -519,7 +519,7 @@ static void test_state(void)
 	clear_tx();
 	feed(g_req_get_state, sizeof g_req_get_state);
 	const frm_t *r = &frames[0];
-	CHECK(r->pay[381] == 1 && r->pay[382] == 3);
+	CHECK(r->pay[477] == 1 && r->pay[478] == 3);
 	CHECK(g16(r->pay + 21 + 4) == (uint16_t)(0.25f * 65535.0f + 0.5f));
 	store_data_t d = {0};
 	CHECK(store_decode(r->pay, (uint16_t)(r->len - 2), STORE_LAYOUT_VERSION, &d) == 0);
@@ -592,7 +592,7 @@ static void test_admission(void)
 	request(PT_SET_SLOT_FX, 5, a, 2);
 	CHECK(result_code(PT_SET_SLOT_FX, 5) == PR_NO_MEMORY);
 	CHECK(raw_equals(last_of(PT_RESULT), g_result, sizeof g_result)); /* JS golden RESULT(0x10, 2) seq 5 */
-	CHECK(eng.cfg.fx_id[0] == FX_FILTER); /* previous assignment kept */
+	CHECK(eng.cfg.fx_id[0] == FX_LOWPASS); /* previous assignment kept */
 	CHECK(count_type(PT_EVENT) == 0);
 
 	/* code 3: CPU budget */
@@ -601,7 +601,7 @@ static void test_admission(void)
 	uint8_t b[2] = {0, FX_CHORUS};
 	request(PT_SET_SLOT_FX, 6, b, 2);
 	CHECK(result_code(PT_SET_SLOT_FX, 6) == PR_NO_CPU);
-	CHECK(eng.cfg.fx_id[0] == FX_FILTER);
+	CHECK(eng.cfg.fx_id[0] == FX_LOWPASS);
 	CHECK(!pr.dirty);
 
 	/* device-side rejection (physical effect cycle) -> 0xA1 ADMISSION_ERROR */
@@ -818,7 +818,7 @@ static void test_output_mode(void)
 	clear_tx();
 	request(PT_GET_STATE, 22, NULL, 0);
 	const frm_t *r = last_of(PT_STATE);
-	CHECK(r && r->len == 384 && r->pay[383] == 1);
+	CHECK(r && r->len == 480 && r->pay[479] == 1);
 	v = 2; /* rc5: loud */
 	clear_tx();
 	request(PT_SET_OUTPUT_MODE, 25, &v, 1);

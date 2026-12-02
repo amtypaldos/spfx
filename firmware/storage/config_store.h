@@ -18,6 +18,8 @@
 #define STORE_RECORD_BYTES 512u
 #define STORE_RECORDS_PER_PAGE (STORE_PAGE_BYTES / STORE_RECORD_BYTES)
 #define STORE_LAYOUT_VERSION 1u
+/* A record whose own fx_count is below this is from before the filter split and is migrated on load. */
+#define STORE_FX_COUNT_SPLIT 12
 
 typedef struct {
 	engine_config_t cfg;

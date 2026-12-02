@@ -85,6 +85,36 @@ No default raises the output level at the default wet: every level figure above 
 Checks: `make clean && make` 0 warnings; `make test` ALL TEST BINARIES PASSED (only `tests/golden_frames.h` regenerated, because it hard-codes the
 table defaults from `companion/data/fx_table.json`); `node --test companion/tests/*.test.mjs` 64/64; firmware build and `check_image` below.
 
+## Filter split: Low-pass, High-pass, Band-pass, Notch as four effects (branch `effect-defaults`, unreleased) [HOST] -- NOT RUN ON HARDWARE
+
+Owner request: dedicated filters with their own audible defaults instead of one multimode Filter; after review "still leave band pass and notch, people may want that".
+Design and compatibility rules: `docs/PROTOCOL.md` ("Filter split"), `docs/ADR-003-storage.md` (addendum). Summary:
+- Effect id 1 is now **Low-pass**; **High-pass** (11), **Band-pass** (12) and **Notch** (13) are appended (`fx_count` 11 -> 14, ids never move). All four: Cutoff, Resonance, Drive,
+  Output gain (-12..0 dB, default 0 dB, a trim that can only lower the level); the Type parameter is gone. One DSP core (`firmware/dsp/effects/filter.c`); the gain is folded into the
+  three output coefficients (no per-sample cost). Band-pass = k*v1 (unity at the centre), notch = v0 - k*v1.
+- Defaults (cutoff / resonance), host render of the effect, sine tones at -15 dBFS, gain in dB at 60/125/250/500/700/1k/1.4k/2k/4k/8k/12k Hz (simulated by compiled firmware code on the
+  host, not heard on hardware):
+  Low-pass 900/50: 0.0 0.1 0.5 1.8 3.0 1.2 -5.4 -12.7 -26.0 -39.6 -49.1; High-pass 250/35: -24.5 -11.0 0.4 1.0 0.6 0.3 0.1 0.1 0.0 0.0 0.0;
+  Band-pass 1000/70: -30.5 -24.1 -17.7 -10.1 -5.0 0.0 -4.7 -10.1 -17.9 -24.9 -29.8 (unity at the centre, -10 dB an octave away, never louder than the input);
+  Notch 1000/40: -0.0 -0.1 -0.2 -1.3 -3.9 -76.5 -4.3 -1.3 -0.2 -0.0 -0.0 (deep hole at 1 kHz, about 1.5 octaves wide at -1 dB, flat elsewhere, never louder than the input).
+- **Saved settings are kept, losslessly.** A stored record with `fx_count` < 12 (the original multimode Filter) is migrated in `store_decode`: remembered Cutoff/Resonance/Drive of the old Filter are
+  copied to ids 11, 12 and 13, all four Output gains are set to 0 dB, and a slot that was Filter becomes Low-pass / High-pass / Band-pass / Notch (ids 1 / 11 / 12 / 13) by its Type. The
+  migrated form is written at the next normal save. A record with `fx_count` 12 (an intermediate, never released build with only Low-pass and High-pass) is read as written, not migrated.
+  A record that does not validate (CRC, length, `fx_count` 0 or too large) is rejected and the device starts from factory defaults, as before. Rolling back to firmware from before the
+  split reads id 1 parameter 3 (a gain: 0 dB = 1.0) as a Type (Notch) and slots using ids 11..13 as None: not a supported path.
+- **Companion:** `companion/data/fx_table.json` has 14 entries; preset keys `low_pass`, `high_pass`, `band_pass`, `notch`; the importer converts legacy `"filter"` presets by Type to the matching
+  effect (parameter 3 becomes 1.0 = 0 dB; a device table that only has Low-pass/High-pass gets a Low-pass with a warning for Band-pass/Notch). A device table builds from GET_FX, so a
+  companion with an older device cannot use presets with the new keys ("unknown effect"); companion and firmware are released together (no `caps` bit). An older companion with new firmware
+  builds its table from the device; its `"filter"` library entries would be applied as the Low-pass with the old Type value as the output gain (a cut of at most 12 dB).
+  Factory presets (firmware and companion) use `low_pass` with 0 dB. FN + rocker cycle order: None, Low-pass, ... Tape wobble, High-pass, Band-pass, Notch, (None): Band-pass and Notch are last.
+- **What the owner will see after flashing:** saved slots that held a Filter keep their sound and type (low/high/band/notch); the fourth fader of a filter slot is now Output gain (a trim, at 0 dB after
+  migration), not Type; three new entries at the end of the effect cycle. Factory presets sound the same.
+- Simulated cost (`tools/fxprof_emu`, an instruction-count MODEL, not a measurement; simulated earlier for the two-effect split; fxprof_emu not re-run here (unicorn not installed), so no number for for Band-pass/Notch Band-pass and Notch, which use the identical loop with
+  different constants). Low-pass/High-pass within +1 cycle (+0.4 %) of the old Filter. Declared `cpu_cycles` 130 for all four, memory 0.
+- Tests (host): `test_lowpass_highpass_split`, `test_bandpass_notch` (descriptors and defaults, band-pass unity at the centre and narrower at resonance 100 %, notch depth > 70 dB and flat away from it,
+  gain trim, 100 % resonance + drive stable), `test_filter_split_migration` (all four Types, journal round trip) and `test_fx_count_odd_records` (storage), golden protocol frames regenerated for
+  14 effects and a STATE of 480 bytes, companion tests for the table, the mock device and the legacy preset conversion.
+
 ## 2026.12.01 (unreleased): effects at wet 0 stop running, engine CPU savings, build id [HOST]; owner: works as expected [HW, owner report]
 
 Source: `firmware/dsp/engine.c` `process_chunk` (`WET_SILENT`, `SILENT_RAMP_MS`). Before, a slot whose fader (wet) was at 0 still ran
@@ -376,7 +406,7 @@ Not done / open: device-side user presets (owner decision: companion only); Wind
 ## What exists
 | Area | State |
 |---|---|
-| DSP core (`firmware/dsp`) | 10 effects + None, 4-slot engine, admission control, tails, limiter, diagnostics. **[HOST]** |
+| DSP core (`firmware/dsp`) | 13 effects + None, 4-slot engine, admission control, tails, limiter, diagnostics. **[HOST]** |
 | Controls (`firmware/controls`) | debounce, gesture state machine, soft takeover, controller, monochrome LED renderer. **[HOST]** |
 | Sync out scheduler (`firmware/app/sync_out.c`) | 24 PPQN + PO pulses, drift-free. **[HOST]** |
 | Simulator (`simulator/`) | WAV in/out through the real engine, `--list`, `--bench`. **[HOST]** |

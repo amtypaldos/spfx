@@ -54,7 +54,7 @@ typedef struct fx_desc {
 
 typedef enum {
 	FX_NONE = 0,
-	FX_FILTER,
+	FX_LOWPASS,
 	FX_CHORUS,
 	FX_DELAY,
 	FX_REVERB,
@@ -64,6 +64,9 @@ typedef enum {
 	FX_TREMOLO,
 	FX_COMPRESSOR,
 	FX_TAPE_WOBBLE,
+	FX_HIGHPASS, /* appended: ids never move (docs/PROTOCOL.md, "Filter split") */
+	FX_BANDPASS,
+	FX_NOTCH,
 	FX_COUNT
 } fx_id;
 

@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const ROOT = new URL('../', import.meta.url);
-const FX_IDS = ['none', 'filter', 'chorus', 'delay', 'reverb', 'saturation', 'flanger', 'bitcrusher', 'tremolo', 'compressor', 'tape_wobble'];
+const FX_IDS = ['none', 'low_pass', 'chorus', 'delay', 'reverb', 'saturation', 'flanger', 'bitcrusher', 'tremolo', 'compressor', 'tape_wobble', 'high_pass', 'band_pass', 'notch'];
 // Order of presets in the firmware table (index = factory preset number).
 const FILES = ['dub_station.json', 'boom_bap.json', 'house.json', 'lofi_tape.json', 'ambient.json', 'clean.json'];
 

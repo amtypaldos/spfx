@@ -22,14 +22,14 @@ typedef struct {
 static const factory_preset_t factory_presets[FACTORY_PRESET_COUNT] = {
 	{ /* Dub Station */
 		/* slot 0: Saturation, wet 0.6: Drive 40 %, Tone 60 %, Bias 0.05, Output gain -2 dB */
-		/* slot 1: Filter, wet 1: Cutoff 2501 Hz, Resonance 35 %, Drive 10 %, Type 0 */
+		/* slot 1: Low-pass, wet 1: Cutoff 2501 Hz, Resonance 35 %, Drive 10 %, Output gain 0 dB */
 		/* slot 2: Delay, wet 0.45: Time 375 ms, Feedback 60 %, Damping 55 %, Stereo width 70 % */
 		/* slot 3: Reverb, wet 0.3: Decay 3.5 s, Size 70 %, Damping 50 %, Pre-delay 20 ms */
 		"Dub Station",
 		{ 5, 1, 3, 4 },
 		{ 0, 0, 0, 0 },
 		{ 0.6f, 1.0f, 0.45f, 0.3f },
-		{ { 0.4f, 0.6f, 0.5833f, 0.5556f }, { 0.699f, 0.35f, 0.1f, 0.125f }, { 0.9785f, 0.6316f, 0.55f, 0.7f }, { 0.666f, 0.7f, 0.5f, 0.2f } },
+		{ { 0.4f, 0.6f, 0.5833f, 0.5556f }, { 0.699f, 0.35f, 0.1f, 1.0f }, { 0.9785f, 0.6316f, 0.55f, 0.7f }, { 0.666f, 0.7f, 0.5f, 0.2f } },
 		{ 0, 1, 2, 3 },
 		0,
 		0.0f, 0.75f, 120.0f
@@ -49,7 +49,7 @@ static const factory_preset_t factory_presets[FACTORY_PRESET_COUNT] = {
 		0.0f, 0.75f, 90.0f
 	},
 	{ /* House */
-		/* slot 0: Filter, wet 1: Cutoff 8003 Hz, Resonance 30 %, Drive 0 %, Type 0 */
+		/* slot 0: Low-pass, wet 1: Cutoff 8003 Hz, Resonance 30 %, Drive 0 %, Output gain 0 dB */
 		/* slot 1: Chorus, wet 0.35: Rate 0.6 Hz, Depth 40 %, Feedback 10 %, Stereo width 80 % */
 		/* slot 2: Delay, wet 0.25: Time 242 ms, Feedback 35 %, Damping 50 %, Stereo width 80 % */
 		/* slot 3: Reverb, wet 0.2: Decay 1.8 s, Size 50 %, Damping 50 %, Pre-delay 15 ms */
@@ -57,7 +57,7 @@ static const factory_preset_t factory_presets[FACTORY_PRESET_COUNT] = {
 		{ 1, 2, 3, 4 },
 		{ 0, 0, 0, 0 },
 		{ 1.0f, 0.35f, 0.25f, 0.2f },
-		{ { 0.8674f, 0.3f, 0.0f, 0.125f }, { 0.458f, 0.4f, 0.1429f, 0.8f }, { 0.8323f, 0.3684f, 0.5f, 0.8f }, { 0.4857f, 0.5f, 0.5f, 0.15f } },
+		{ { 0.8674f, 0.3f, 0.0f, 1.0f }, { 0.458f, 0.4f, 0.1429f, 0.8f }, { 0.8323f, 0.3684f, 0.5f, 0.8f }, { 0.4857f, 0.5f, 0.5f, 0.15f } },
 		{ 0, 1, 2, 3 },
 		0,
 		0.0f, 0.75f, 124.0f
@@ -66,12 +66,12 @@ static const factory_preset_t factory_presets[FACTORY_PRESET_COUNT] = {
 		/* slot 0: Saturation, wet 0.7: Drive 45 %, Tone 40 %, Bias 0.1, Output gain -3 dB */
 		/* slot 1: Tape wobble, wet 1: Wow depth 45 %, Flutter depth 30 %, Rate 0.5 Hz, Noise 25 % */
 		/* slot 2: Bitcrusher, wet 0.4: Bit depth 10 bit, Sample rate 15999 Hz, Tone 45 %, Output gain -2 dB */
-		/* slot 3: Filter, wet 1: Cutoff 4501 Hz, Resonance 15 %, Drive 0 %, Type 0 */
+		/* slot 3: Low-pass, wet 1: Cutoff 4501 Hz, Resonance 15 %, Drive 0 %, Output gain 0 dB */
 		"Lo-Fi Tape",
 		{ 5, 10, 7, 1 },
 		{ 0, 0, 0, 0 },
 		{ 0.7f, 1.0f, 0.4f, 1.0f },
-		{ { 0.45f, 0.4f, 0.6667f, 0.5f }, { 0.45f, 0.3f, 0.3384f, 0.25f }, { 0.6f, 0.7162f, 0.45f, 0.5556f }, { 0.7841f, 0.15f, 0.0f, 0.125f } },
+		{ { 0.45f, 0.4f, 0.6667f, 0.5f }, { 0.45f, 0.3f, 0.3384f, 0.25f }, { 0.6f, 0.7162f, 0.45f, 0.5556f }, { 0.7841f, 0.15f, 0.0f, 1.0f } },
 		{ 0, 1, 2, 3 },
 		0,
 		0.0f, 0.75f, 85.0f
@@ -91,7 +91,7 @@ static const factory_preset_t factory_presets[FACTORY_PRESET_COUNT] = {
 		0.0f, 0.75f, 70.0f
 	},
 	{ /* Clean */
-		/* slot 0: Filter (bypassed), wet 0.5: Cutoff 1500 Hz, Resonance 40 %, Drive 0 %, Type 0 */
+		/* slot 0: Low-pass (bypassed), wet 0.5: Cutoff 1500 Hz, Resonance 40 %, Drive 0 %, Output gain 0 dB */
 		/* slot 1: Chorus (bypassed), wet 0.5: Rate 0.8 Hz, Depth 50 %, Feedback 0 %, Stereo width 70 % */
 		/* slot 2: Delay (bypassed), wet 0.5: Time 250 ms, Feedback 40 %, Damping 40 %, Stereo width 50 % */
 		/* slot 3: Reverb (bypassed), wet 0.5: Decay 2.5 s, Size 50 %, Damping 50 %, Pre-delay 15 ms */
@@ -99,7 +99,7 @@ static const factory_preset_t factory_presets[FACTORY_PRESET_COUNT] = {
 		{ 1, 2, 3, 4 },
 		{ 1, 1, 1, 1 },
 		{ 0.5f, 0.5f, 0.5f, 0.5f },
-		{ { 0.625f, 0.4f, 0.0f, 0.125f }, { 0.5316f, 0.5f, 0.0f, 0.7f }, { 0.8431f, 0.4211f, 0.4f, 0.5f }, { 0.5748f, 0.5f, 0.5f, 0.15f } },
+		{ { 0.625f, 0.4f, 0.0f, 1.0f }, { 0.5316f, 0.5f, 0.0f, 0.7f }, { 0.8431f, 0.4211f, 0.4f, 0.5f }, { 0.5748f, 0.5f, 0.5f, 0.15f } },
 		{ 0, 1, 2, 3 },
 		0,
 		0.0f, 0.75f, 120.0f

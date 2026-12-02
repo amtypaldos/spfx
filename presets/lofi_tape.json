@@ -47,14 +47,14 @@
       ]
     },
     {
-      "fx": "filter",
+      "fx": "low_pass",
       "bypass": false,
       "wet": 1.0,
       "params": [
         0.7841,
         0.15,
         0,
-        0.125
+        1.0
       ]
     }
   ]

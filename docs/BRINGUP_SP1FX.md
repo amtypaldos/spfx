@@ -434,7 +434,7 @@ Line types (copy whole lines into your report):
 
 ## First boot
 
-With no saved settings the device starts with the defaults: four slots Filter, Chorus,
+With no saved settings the device starts with the defaults: four slots Low-pass, Chorus,
 Delay, Reverb, **all bypassed** (clean pass-through), master 75 % (-15 dB), sync clock off,
 120 BPM. So on the first boot the track LEDs are dark; that is expected.
 

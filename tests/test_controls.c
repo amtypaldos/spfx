@@ -16,7 +16,7 @@ static void setup(uint32_t budget)
 {
 	memset(pool, 0, sizeof pool);
 	engine_init(&eng, pool, sizeof pool, SR, budget);
-	engine_assign(&eng, 0, FX_FILTER);
+	engine_assign(&eng, 0, FX_LOWPASS);
 	engine_assign(&eng, 1, FX_CHORUS);
 	engine_assign(&eng, 2, FX_DELAY);
 	engine_assign(&eng, 3, FX_REVERB);
@@ -88,7 +88,7 @@ static void test_rocker_wraps_and_repeats(void)
 	hold(B(BTN_T1), 100);
 	hold(B(BTN_T1) | B(BTN_REV), 16);
 	hold(B(BTN_T1), 40);
-	CHECK(eng.cfg.fx_id[0] == FX_TAPE_WOBBLE); /* None -> last, wrapped */
+	CHECK(eng.cfg.fx_id[0] == FX_NOTCH); /* None -> last (Notch is appended last, after High-pass and Band-pass), wrapped */
 	hold(B(BTN_T1) | B(BTN_FWD), 16);
 	hold(B(BTN_T1), 40);
 	CHECK(eng.cfg.fx_id[0] == FX_NONE);          /* and forward wraps back to None */

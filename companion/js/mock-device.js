@@ -4,7 +4,7 @@
 import {
   T, RESULT, FrameDecoder, buildFrame, parseFrame, FACTORY_RESET_CONFIRM, SETTER_TYPES, CAP, CAPS_RC6,
 } from './protocol.js';
-import { descFromFx, checkAdmission, defaultNorm, POOL_BYTES, CPU_BUDGET } from './fx.js';
+import { descFromFx, checkAdmission, defaultNorm, fxKey, POOL_BYTES, CPU_BUDGET } from './fx.js';
 
 export function mulberry32(seed) {
   let a = seed >>> 0;
@@ -34,8 +34,8 @@ export class MockDevice {
   factoryReset() {
     const fx = this.fx;
     // The firmware default is "all slots bypassed, master 75%" (docs/STATUS.md). Assignments here are a demo choice.
-    const initial = ['saturation', 'filter', 'delay', 'reverb'];
-    const idOf = (name) => Math.max(0, fx.findIndex((f) => f.name.toLowerCase().replace(/ /g, '_') === name));
+    const initial = ['saturation', 'low_pass', 'delay', 'reverb'];
+    const idOf = (name) => Math.max(0, fx.findIndex((f) => fxKey(f.name) === name));
     this.s = {
       fxId: initial.map(idOf), bypass: [true, true, true, true], order: [0, 1, 2, 3], globalBypass: false, syncOn: false, outMode: 0,
       inGainCdB: 0, master: 0.75, bpm10: 1200, wet: [1, 1, 1, 1],

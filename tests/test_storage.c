@@ -82,9 +82,9 @@ static void test_crc32_vector(void)
 static void test_encode_decode_roundtrip(void)
 {
 	store_data_t a = sample(3), b;
-	uint8_t buf[400];
+	uint8_t buf[512];
 	uint16_t n = store_encode(&a, buf, sizeof buf);
-	CHECK(n > 300 && n < 420);
+	CHECK(n > 300 && n < 500);
 	CHECK(store_decode(buf, n, STORE_LAYOUT_VERSION, &b) == 0);
 	CHECK(same(&a, &b));
 	CHECK(store_encode(&a, buf, 10) == 0);              /* too small a buffer */
@@ -300,6 +300,122 @@ static void test_out_mode_extension(void)
 	CHECK(out.out_mode == 0);
 }
 
+/* ---- filter split (effect count 11 -> 14): old records are migrated, odd records are rejected ---- */
+
+/* a payload as the firmware before the split wrote it: fx_count 11, params for effects 0..10 only,
+ * remembered Filter params {0.3, 0.4, 0.5, type_norm[slot]} in every slot */
+static uint16_t legacy_payload(const float type_norm[4], uint8_t *out, int fx_count, const uint8_t fx_id[4])
+{
+	store_data_t d;
+	store_data_default(&d);
+	uint8_t full[STORE_RECORD_BYTES];
+	uint16_t n = store_encode(&d, full, sizeof full);
+	memcpy(out, full, 29);
+	out[14] = (uint8_t)fx_count;
+	for (int k = 0; k < 4; k++) out[k] = fx_id[k];
+	uint8_t *w = out + 29;
+	for (int sl = 0; sl < 4; sl++)
+		for (int f = 0; f < fx_count; f++)
+			for (int i = 0; i < 4; i++) {
+				float v = f < FX_COUNT ? d.cfg.params[sl][f][i] : 0.25f;
+				if (f == 1) { static const float lp[3] = {0.3f, 0.4f, 0.5f}; v = i < 3 ? lp[i] : type_norm[sl]; }
+				uint16_t q = (uint16_t)(v * 65535.0f + 0.5f);
+				*w++ = (uint8_t)q; *w++ = (uint8_t)(q >> 8);
+			}
+	(void)n;
+	return (uint16_t)(w - out);
+}
+
+static void test_filter_split_migration(void)
+{
+	const float unity = 1.0f; /* Output gain 0 dB of the new Low-pass/High-pass */
+	const float types[4] = {0.375f /* High-pass */, 0.125f /* Low-pass */, 0.625f /* Band-pass */, 0.875f /* Notch */};
+	const uint8_t ids[4] = {FX_LOWPASS, FX_LOWPASS, FX_LOWPASS, FX_DELAY};
+	uint8_t pl[STORE_RECORD_BYTES];
+	uint16_t n = legacy_payload(types, pl, 11, ids);
+	store_data_t out;
+	CHECK(store_decode(pl, n, STORE_LAYOUT_VERSION, &out) == 0);
+	CHECK(out.cfg.fx_id[0] == FX_HIGHPASS);   /* lossless: every Type keeps its own effect */
+	CHECK(out.cfg.fx_id[1] == FX_LOWPASS);
+	CHECK(out.cfg.fx_id[2] == FX_BANDPASS);
+	CHECK(out.cfg.fx_id[3] == FX_DELAY);      /* other effects untouched */
+	const int fid[4] = {FX_LOWPASS, FX_HIGHPASS, FX_BANDPASS, FX_NOTCH};
+	for (int sl = 0; sl < 4; sl++) {
+		for (int k = 0; k < 4; k++) {
+			for (int i = 0; i < 3; i++) CHECK_NEAR(out.cfg.params[sl][fid[k]][i], 0.3f + 0.1f * (float)i, 2e-5);
+			CHECK_NEAR(out.cfg.params[sl][fid[k]][3], unity, 1e-6);  /* the old Type is never read as a gain */
+		}
+	}
+	{ /* a Notch slot too (slot 3 of the record above is Delay; use a record with all four types in filter slots) */
+		const uint8_t fids4[4] = {FX_LOWPASS, FX_LOWPASS, FX_LOWPASS, FX_LOWPASS};
+		n = legacy_payload(types, pl, 11, fids4);
+		CHECK(store_decode(pl, n, STORE_LAYOUT_VERSION, &out) == 0);
+		CHECK(out.cfg.fx_id[0] == FX_HIGHPASS && out.cfg.fx_id[1] == FX_LOWPASS &&
+		      out.cfg.fx_id[2] == FX_BANDPASS && out.cfg.fx_id[3] == FX_NOTCH);
+		n = legacy_payload(types, pl, 11, ids);
+	}
+	/* every migrated parameter is in range (no gain can exceed 0 dB) */
+	const fx_param_desc *g = &fx_get(FX_LOWPASS)->params[3];
+	for (int sl = 0; sl < 4; sl++) CHECK(fx_param_map(g, out.cfg.params[sl][FX_LOWPASS][3]) <= 0.0f);
+
+	/* an even older record (10 effects, no tape wobble) migrates the same way; one without any filter data is left alone */
+	n = legacy_payload(types, pl, 10, ids);
+	CHECK(store_decode(pl, n, STORE_LAYOUT_VERSION, &out) == 0 && out.cfg.fx_id[0] == FX_HIGHPASS);
+
+	/* the same record through the real journal (hand-written like test_out_mode_extension), then a normal
+	 * save writes the new layout (fx_count 14) which is NOT migrated again */
+	blank();
+	n = legacy_payload(types, pl, 11, ids);
+	uint8_t rec[STORE_RECORD_BYTES];
+	memset(rec, 0xFF, sizeof rec);
+	uint32_t magic = 0x58463153u, seq = 5;
+	memcpy(rec, &magic, 4);
+	rec[4] = 1; rec[5] = 0; rec[6] = (uint8_t)n; rec[7] = (uint8_t)(n >> 8);
+	memcpy(rec + 8, &seq, 4);
+	memcpy(rec + 12, pl, n);
+	uint32_t crc = sp1fx_crc32(rec, 12u + n);
+	memcpy(rec + 12 + n, &crc, 4);
+	memcpy(M.page[0], rec, sizeof rec);
+	store_t st; store_init(&st, ops());
+	CHECK(store_load(&st, &out) == 0);
+	CHECK(out.cfg.fx_id[0] == FX_HIGHPASS && out.cfg.fx_id[1] == FX_LOWPASS && out.out_mode == 0);
+	out.cfg.params[1][FX_LOWPASS][3] = 0.5f;         /* the user trims the low-pass to -6 dB */
+	out.cfg.params[0][FX_HIGHPASS][0] = 0.77f;
+	CHECK(store_save(&st, &out) == 0);
+	store_data_t again;
+	{ store_t r; store_init(&r, ops()); CHECK(store_load(&r, &again) == 0 && same(&again, &out)); }
+	CHECK_NEAR(again.cfg.params[1][FX_LOWPASS][3], 0.5f, 2e-5);   /* kept: a 14-effect record is not migrated */
+	CHECK(again.cfg.fx_id[0] == FX_HIGHPASS);
+}
+
+static void test_fx_count_odd_records(void)
+{
+	const float types[4] = {0.125f, 0.125f, 0.125f, 0.125f};
+	const uint8_t ids[4] = {FX_LOWPASS, FX_HIGHPASS, FX_DELAY, FX_NONE};
+	uint8_t pl[STORE_RECORD_BYTES];
+	store_data_t out;
+	/* fx_count 0, or a count whose parameters do not fit the record: rejected (the caller starts from defaults) */
+	uint16_t n = legacy_payload(types, pl, 12, ids);
+	pl[14] = 0;
+	CHECK(store_decode(pl, n, STORE_LAYOUT_VERSION, &out) != 0);
+	pl[14] = 40;
+	CHECK(store_decode(pl, n, STORE_LAYOUT_VERSION, &out) != 0);
+	/* a record from a future firmware with 15 effects: known effects load, the unknown one's data is dropped,
+	 * a slot using an effect id this firmware does not have becomes None */
+	const uint8_t fids[4] = {14, FX_HIGHPASS, FX_DELAY, FX_NONE};
+	n = legacy_payload(types, pl, 15, fids);
+	CHECK(store_decode(pl, n, STORE_LAYOUT_VERSION, &out) == 0);
+	CHECK(out.cfg.fx_id[0] == FX_NONE && out.cfg.fx_id[1] == FX_HIGHPASS && out.cfg.fx_id[2] == FX_DELAY);
+	/* a 12-effect record (intermediate split, never released) and a 14-effect one are read as written: no migration */
+	n = legacy_payload(types, pl, 12, ids);
+	CHECK(store_decode(pl, n, STORE_LAYOUT_VERSION, &out) == 0);
+	CHECK(out.cfg.fx_id[0] == FX_LOWPASS && out.cfg.fx_id[1] == FX_HIGHPASS);
+	n = legacy_payload(types, pl, 14, ids);
+	CHECK(store_decode(pl, n, STORE_LAYOUT_VERSION, &out) == 0);
+	CHECK(out.cfg.fx_id[0] == FX_LOWPASS && out.cfg.fx_id[1] == FX_HIGHPASS);
+	CHECK_NEAR(out.cfg.params[0][FX_LOWPASS][3], 0.125f, 2e-5);   /* a gain of -10.5 dB: kept, not reset */
+}
+
 /* rc4: a save programmed a few bytes per control tick; a power cut anywhere in it keeps the
  * previous record; finishing it equals store_save */
 static void test_save_job_steps(void)
@@ -416,6 +532,8 @@ int main(void)
 	RUN(test_power_loss_during_erase);
 	RUN(test_spare_pre_erase);
 	RUN(test_out_mode_extension);
+	RUN(test_filter_split_migration);
+	RUN(test_fx_count_odd_records);
 	RUN(test_save_job_steps);
 	RUN(test_corruption);
 	RUN(test_write_failure_then_rescan);

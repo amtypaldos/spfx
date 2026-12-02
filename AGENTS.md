@@ -26,7 +26,7 @@ Project: **SP-1 FX**, custom real-time multi-effects firmware for the Teenage En
   when needed; the owner explicitly accepts grit (especially dub/tape). Declared effect `cpu_cycles` are estimates, not measurements.
 
 ## Where things are
-- `firmware/dsp/` engine + 10 effects; `firmware/controls/` gestures, soft takeover, LEDs, volume; `firmware/protocol/`, `firmware/storage/`.
+- `firmware/dsp/` engine + 13 effects; `firmware/controls/` gestures, soft takeover, LEDs, volume; `firmware/protocol/`, `firmware/storage/`.
 - `firmware/app/zephyr_sp1fx/` is the integrated firmware (current). Older bring-up apps (min, tone, controls, sync, usbaudio, fxprof) stay for isolation tests.
 - `companion/` Web Serial app. Hosted on GitHub Pages at https://amtypaldos.github.io/spfx/ (deployed from `v*` tags or a manual run of
   `.github/workflows/pages.yml`), or serve it locally with any static server, e.g. `python3 -m http.server 8765 --bind 127.0.0.1` in `companion/`.

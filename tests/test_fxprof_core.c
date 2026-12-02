@@ -96,7 +96,7 @@ static void setup_three(void)
 	engine_init(&eng, pool, POOL, 48000.0f, 0xFFFFFFFFu);
 	engine_config_t c;
 	engine_config_default(&c);
-	c.fx_id[0] = FX_FILTER; c.fx_id[1] = FX_REVERB; c.fx_id[2] = FX_TREMOLO; c.fx_id[3] = FX_NONE;
+	c.fx_id[0] = FX_LOWPASS; c.fx_id[1] = FX_REVERB; c.fx_id[2] = FX_TREMOLO; c.fx_id[3] = FX_NONE;
 	for (int s = 0; s < 4; s++) { c.bypass[s] = 0; c.wet[s] = 0.5f; }
 	engine_post_config(&eng, &c);
 	run_blocks(4, 0.3f); /* inits happen here */
@@ -161,7 +161,7 @@ static void test_overload_guard(void)
 		run_blocks(2, 0.3f);
 		order[step] = eng.diag.shed_mask & ~before;
 	}
-	const fx_desc *f = fx_get(FX_FILTER), *t = fx_get(FX_TREMOLO);
+	const fx_desc *f = fx_get(FX_LOWPASS), *t = fx_get(FX_TREMOLO);
 	CHECK(order[0] == (f->cpu_cycles >= t->cpu_cycles ? 1u : 4u));
 	CHECK(order[1] == (f->cpu_cycles >= t->cpu_cycles ? 4u : 1u));
 	CHECK(order[2] == 0 && eng.diag.forced_bypass == 1 && eng.diag.overload_forced == 1);

@@ -72,6 +72,29 @@ uint16_t store_encode(const store_data_t *d, uint8_t *p, uint16_t cap)
 	return (uint16_t)(w - p);
 }
 
+/* Records written before the filter split (fx_count < 12): id 1 was one multimode Filter whose
+ * parameter 3 was Type (Low-pass, High-pass, Band-pass, Notch; 4 equal steps). Now each type is its own
+ * effect (Low-pass id 1, High-pass id 11, Band-pass id 12, Notch id 13) and parameter 3 is Output gain.
+ * Lossless: a slot using the Filter becomes the effect for its Type; Cutoff/Resonance/Drive are copied to
+ * the remembered blocks of all four; every gain is 0 dB. A record with fx_count 12 (the intermediate
+ * Low-pass/High-pass split, never released) is read as written, with Band-pass and Notch at defaults.
+ * docs/PROTOCOL.md "Filter split", docs/ADR-003-storage.md. */
+static void migrate_filter_split(engine_config_t *c, int stored_fx)
+{
+	if (stored_fx <= FX_LOWPASS) return; /* the record has no filter parameters at all */
+	static const uint8_t type_to_id[4] = {FX_LOWPASS, FX_HIGHPASS, FX_BANDPASS, FX_NOTCH};
+	const float unity = fx_param_default_norm(fx_get(FX_LOWPASS), 3); /* 0 dB */
+	for (int s = 0; s < ENGINE_SLOTS; s++) {
+		float t = c->params[s][FX_LOWPASS][3];
+		int type = (t >= 0.0f && t <= 1.0f) ? (int)(t * 4.0f) : 0;
+		if (type > 3) type = 3;
+		for (int k = 1; k < 4; k++)
+			for (int i = 0; i < 3; i++) c->params[s][type_to_id[k]][i] = c->params[s][FX_LOWPASS][i];
+		for (int k = 0; k < 4; k++) c->params[s][type_to_id[k]][3] = unity;
+		if (c->fx_id[s] == FX_LOWPASS) c->fx_id[s] = type_to_id[type];
+	}
+}
+
 int store_decode(const uint8_t *p, uint16_t len, uint16_t layout_version, store_data_t *out)
 {
 	if (layout_version != STORE_LAYOUT_VERSION) return -1; /* unknown layout: caller falls back */
@@ -96,6 +119,7 @@ int store_decode(const uint8_t *p, uint16_t len, uint16_t layout_version, store_
 				float v = uq16(get16(r)); r += 2;
 				if (f < FX_COUNT) out->cfg.params[s][f][i] = v; /* effects added later keep defaults */
 			}
+	if (stored_fx < STORE_FX_COUNT_SPLIT) migrate_filter_split(&out->cfg, stored_fx);
 	engine_config_sanitize(&out->cfg);
 	if (!(out->bpm >= 30.0f && out->bpm <= 300.0f)) out->bpm = 120.0f;
 	return 0;
