@@ -321,19 +321,21 @@ static void leds_base(const controller_t *c, uint32_t now, led_frame_t *o)
 }
 
 /* Volume bar on the four PLAY-side LEDs: each LED is a quarter of the master range (fully lit,
- * partly lit = dimmer, dark); master 0 (mute) = one dim LED blinking. A position cue, no numbers. */
+ * partly lit = dimmer, dark); master 0 (mute) = one dim LED blinking. A position cue, no numbers.
+ * The bar fills from the bottom LED (play[3]) up to the top one (play[0]) as the volume rises. */
 static void vol_bar(float m, uint32_t now, uint8_t play[4])
 {
 	if (!(m >= VOL_MUTE_BELOW)) {
 		for (int i = 0; i < 4; i++) play[i] = 0;
-		play[0] = ((now / 150u) & 1u) ? 40 : 0;
+		play[3] = ((now / 150u) & 1u) ? 40 : 0;
 		return;
 	}
 	for (int i = 0; i < 4; i++) {
-		float part = m * 4.0f - (float)i; /* 0..1 for this LED */
-		if (part >= 1.0f) play[i] = 255;
-		else if (part > 0.0f) play[i] = clamp8(30.0f + 225.0f * part);
-		else play[i] = 0;
+		float part = m * 4.0f - (float)i; /* 0..1 for step i, step 0 = lowest = bottom LED */
+		const int led = 3 - i;
+		if (part >= 1.0f) play[led] = 255;
+		else if (part > 0.0f) play[led] = clamp8(30.0f + 225.0f * part);
+		else play[led] = 0;
 	}
 }
 
