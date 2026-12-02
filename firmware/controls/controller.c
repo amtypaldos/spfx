@@ -307,7 +307,7 @@ static void leds_base(const controller_t *c, uint32_t now, led_frame_t *o)
 			for (int i = 0; i < 4; i++) o->play[i] = (ph & 1u) ? 0 : 255;
 		} else {
 			int lit = c->preset_count > 1 ? 1 + (c->preset_idx * 3) / (c->preset_count - 1) : 1;
-			for (int i = 0; i < 4; i++) o->play[i] = i < lit ? 255 : 0;
+			for (int i = 0; i < 4; i++) o->play[3 - i] = i < lit ? 255 : 0; /* fills from the bottom LED up */
 		}
 		return;
 	}
@@ -315,7 +315,7 @@ static void leds_base(const controller_t *c, uint32_t now, led_frame_t *o)
 	if (now >= c->err_until) {
 		float pk = c->eng->diag.out_peak;
 		static const float th[4] = {0.004f, 0.03f, 0.125f, 0.5f};
-		for (int i = 0; i < 4; i++) o->play[i] = pk > th[i] ? 120 : 0;
+		for (int i = 0; i < 4; i++) o->play[3 - i] = pk > th[i] ? 120 : 0; /* quietest threshold = bottom LED */
 		if (pk > 0.98f) for (int i = 0; i < 4; i++) o->play[i] = 255;
 	}
 }
@@ -354,7 +354,7 @@ static void out_level_leds(const controller_t *c, uint32_t now, uint8_t play[4])
 		return;
 	}
 	const int lit = c->out_level_shown == OUT_MODE_LINE ? 3 : c->out_level_shown == OUT_MODE_LOUD ? 2 : 1;
-	for (int i = 0; i < 4; i++) play[i] = i < lit ? 255 : 0;
+	for (int i = 0; i < 4; i++) play[3 - i] = i < lit ? 255 : 0; /* 1/2/3 lit from the bottom LED up */
 }
 
 int controller_poweroff_countdown(const controller_t *c, uint32_t now)
