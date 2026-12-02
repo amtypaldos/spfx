@@ -126,6 +126,15 @@ builds `firmware/app/zephyr_sp1fx` (docs/BRINGUP_SP1FX.md). Its overlay shortens
 script, which then also fails if any loadable byte lands in the settings pages.
 `repro` directories are now named `repro_<app>_{a,b}`.
 
+**Which image is this?** A plain `build` (no output directory) also copies the image and ELF into
+`flash-ready/` (gitignored) and updates its `SHA256SUMS`; it only copies and never flashes. A build that
+is not exactly a tagged, clean tree puts the first 8 hex digits of its SHA-256 in the file name
+(`sp1fx-2026.11.25.2-ca7a073f.bin`) and `+<commit>` after the version in the string the device
+announces (boot banner, `i` info line, HELLO_RSP): `sp1fx-2026.11.25.2+19a19a1`, with `.d<4 hex>`
+added when `firmware/` has uncommitted changes. A tagged, clean tree keeps the plain release string,
+so release images are unchanged. The same tree always produces the same string (`repro` still
+compares equal). The script prints the string it staged.
+
 **Releases** (from 2026.11.25 on): named by date, `YYYY.MM.DD`, git tag `vYYYY.MM.DD`, firmware string
 `sp1fx-YYYY.MM.DD`. The image is built with `--app sp1fx repro` (two clean builds must be byte-identical) and
 published as a GitHub release with the `.bin`, the `.elf`, the companion zip, `docs/BINARY_NOTICES.md` and

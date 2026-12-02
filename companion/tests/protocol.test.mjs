@@ -159,6 +159,13 @@ test('HELLO_RSP round trip, with caps (2026.11.25+)', () => {
   assert.equal(CAPS_RC6, 0x3F);
 });
 
+test('HELLO_RSP carries a build-id version string (release + commit + dirty marker)', () => {
+  const fw = 'sp1fx-2026.11.25.2+19a19a1.d48af';
+  const m = { type: T.HELLO_RSP, proto: 1, fw, fxCount: 11, sampleRate: 48000, block: 48, poolBytes: 153600, cpuBudget: 850, caps: 0x17 };
+  assert.equal(decodePayload(T.HELLO_RSP, encodePayload(m)).fw, fw);
+  assert.ok(fw.length <= 64); // the device truncates the string at 64 characters
+});
+
 test('HELLO_RSP without caps (rc6 and earlier) means the rc6 feature set', () => {
   const m = { type: T.HELLO_RSP, proto: 1, fw: 'sp1fx-v1-rc6', fxCount: 11, sampleRate: 48000, block: 48, poolBytes: 153600, cpuBudget: 850 };
   assert.equal(decodePayload(T.HELLO_RSP, encodePayload(m)).caps, CAPS_RC6);

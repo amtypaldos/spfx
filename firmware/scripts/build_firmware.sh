@@ -115,6 +115,30 @@ env_setup() {
   unset ZEPHYR_EXTRA_MODULES EXTRA_CONF_FILE EXTRA_DTC_OVERLAY_FILE
 }
 
+# Version string for apps that declare SP1FX_FW_VERSION (boot banner, console info, HELLO_RSP).
+# A tagged, clean tree keeps the plain release string. Anything else gets "+<commit>", and
+# ".d<4 hex>" when firmware/ has uncommitted changes (hash of the diff and untracked files:
+# the same tree always gives the same string, so `repro` still compares equal).
+fw_version() {
+  local app="$1" base suffix commit h
+  base="$(sed -n '/^config SP1FX_FW_VERSION/,/^config /s/^[[:space:]]*default "\(.*\)"/\1/p' "$app/Kconfig" 2> /dev/null | head -1)"
+  [ -n "$base" ] || return 0
+  local dirty
+  dirty="$( { git -C "$REPO" diff HEAD --binary -- firmware 2> /dev/null
+              git -C "$REPO" ls-files --others --exclude-standard -- firmware 2> /dev/null \
+                | while read -r f; do echo "$f"; cat "$REPO/$f"; done; } | shasum -a 256 | cut -c1-4)"
+  local has_dirty=0
+  [ -n "$(git -C "$REPO" status --porcelain -- firmware 2> /dev/null)" ] && has_dirty=1
+  if git -C "$REPO" describe --exact-match --tags HEAD > /dev/null 2>&1 && [ "$has_dirty" = 0 ]; then
+    echo "$base"
+    return 0
+  fi
+  commit="$(git -C "$REPO" rev-parse --short=7 HEAD 2> /dev/null || echo nogit)"
+  suffix="+$commit"
+  [ "$has_dirty" = 1 ] && suffix="$suffix.d$dirty"
+  echo "$base$suffix"
+}
+
 build() {
   local out="${1:-$REPO/build/firmware/$APP_NAME}"
   local app="$FW/app/$APP_NAME"
@@ -124,6 +148,9 @@ build() {
     [ -f "$app/$EXTRA_CONF" ] || die "$APP_NAME has no $EXTRA_CONF"
     extra=(-DEXTRA_CONF_FILE="$EXTRA_CONF")
   fi
+  local fwv
+  fwv="$(fw_version "$app")"
+  [ -n "$fwv" ] && extra+=("-DCONFIG_SP1FX_FW_VERSION=\"$fwv\"") && echo "firmware version: $fwv"
   verify_pins
   env_setup
   case "$out" in /*) ;; *) out="$PWD/$out" ;; esac
@@ -155,7 +182,9 @@ build() {
 # name and refresh its SHA256SUMS. Copy only: nothing here flashes anything.
 stage() {
   local out="$1" bin="$1/zephyr/zephyr.bin" name dest="$REPO/flash-ready"
-  name="$(strings -a "$bin" | grep -m1 -oE '^sp1fx-[0-9][0-9.]*$' || true)"
+  local banner
+  banner="$(strings -a "$bin" | grep -m1 -oE '^sp1fx-[0-9][0-9.]*(\+[0-9a-z.]+)?$' || true)"
+  name="${banner%%+*}"      # file name keeps the plain version; the hash suffix below makes it unique
   [ -n "$name" ] || name="sp1fx-${APP_NAME#zephyr_}"
   # A build that is not exactly a tagged, clean tree gets the first 8 hex digits of its own
   # SHA-256 in the name, so it can never overwrite or be mistaken for a released image that
@@ -171,6 +200,7 @@ stage() {
                     shasum -a 256 "$name.bin" "$name.elf"; } > SHA256SUMS.new \
     && mv SHA256SUMS.new SHA256SUMS )
   echo "staged: $dest/$name.bin (+ .elf, SHA256SUMS)"
+  [ -z "$banner" ] || echo "device banner / HELLO_RSP string: $banner"
 }
 
 repro() {

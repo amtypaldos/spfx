@@ -55,7 +55,7 @@ Max body 512 bytes (payload 500 + 5 bytes of overhead + COBS expansion is handle
 | 5 | POWER_FLAGS | METERS flags bits 1-2 (USB power, charging) are reported |
 | 6-31 | reserved | 0; each new optional feature takes the next bit in the same spec change |
 
-The `fw` string is for display only. From 2026.11.25 it is date-based, `sp1fx-YYYY.MM.DD` (a second release on the same day appends `.2`, `.3`); earlier images used `sp1fx-v1-rcN`. Hosts must not parse it to decide features: use `caps`.
+The `fw` string is for display only. From 2026.11.25 it is date-based, `sp1fx-YYYY.MM.DD` (a second release on the same day appends `.2`, `.3`); earlier images used `sp1fx-v1-rcN`. Hosts must not parse it to decide features: use `caps`. A build that is not exactly a tagged, clean tree appends `+<commit>` (and `.d<4 hex>` when `firmware/` has uncommitted changes), for example `sp1fx-2026.11.25.2+19a19a1.d48af`, so two images with the same release number can be told apart. Release images keep the plain string. At most 64 characters.
 
 **0x82 FX_DESC**: `id u8, name_len u8, name, nparams u8, cpu_cycles u16, mem_bytes u32, tail_ms u32, mix_mode u8 (0 crossfade, 1 send)`, then per param: `name_len u8, name, unit_len u8, unit, min f32, max f32, def f32, scale u8 (0 lin, 1 log, 2 step), labels_len u8, labels` (labels is a comma-separated list for step params, else empty). Floats are IEEE-754 little-endian.
 
