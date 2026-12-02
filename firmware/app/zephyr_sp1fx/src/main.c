@@ -1125,7 +1125,7 @@ static void proto_host_change(void *uctx, uint8_t type)
 
 	switch (type) {
 	case PT_SET_PARAM: case PT_SET_WET: case PT_SET_MASTER: case PT_SET_INPUT_GAIN:
-	case PT_SET_BYPASS:
+	case PT_SET_BYPASS: case PT_SET_EQ:
 		saveev_tweak(&sev, now);
 		st_tweaks++;
 		break;
@@ -2132,7 +2132,7 @@ int main(void)
 		.bpm = boot_d.bpm, .sync_on = boot_d.sync_on, .power_flags = proto_power_flags, .batt_pct = proto_batt_pct,
 		.on_host_change = proto_host_change, .out_mode = g_out_mode,
 		.caps = PROTO_CAP_SYNC | PROTO_CAP_OUT_LINE | PROTO_CAP_OUT_LOUD | PROTO_CAP_BATTERY |
-			PROTO_CAP_SAVE | PROTO_CAP_POWER_FLAGS,
+			PROTO_CAP_SAVE | PROTO_CAP_POWER_FLAGS | PROTO_CAP_DAC,
 	};
 
 	proto_init(&proto, &pc);

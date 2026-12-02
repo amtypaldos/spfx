@@ -1,6 +1,7 @@
 /* DAC mode: gesture, controller behaviour, EQ response, clean path, LEDs. (Storage: test_storage.c.) */
 #include "t.h"
 #include "../firmware/controls/controller.h"
+#include "../firmware/protocol/protocol.h"
 #include <math.h>
 #include <string.h>
 
@@ -164,6 +165,54 @@ static void test_eq_response(void)
 	CHECK_NEAR(db(response(350.0f, 0.25f)), 0.0f, 0.01f);
 }
 
+static uint8_t sent[2048];
+static size_t sent_n;
+static void tx(void *ctx, const uint8_t *b, size_t n) { if (sent_n + n <= sizeof sent) { memcpy(sent + sent_n, b, n); sent_n += n; } }
+static proto_t pr;
+/* returns the payload length of the first frame of `type` in what was sent, -1 if none */
+static int sent_frame(uint8_t type, uint8_t *pay)
+{
+	static uint8_t body[PROTO_MAX_BODY];
+	size_t a = 0;
+	for (size_t i = 0; i < sent_n; i++) {
+		if (sent[i]) continue;
+		proto_frame_t f;
+		if (proto_parse_frame(sent + a, i - a, body, &f) == 0 && f.type == type) { memcpy(pay, f.payload, f.len); return f.len; }
+		a = i + 1;
+	}
+	return -1;
+}
+static void request(uint8_t type, const uint8_t *pl, size_t n)
+{
+	uint8_t fr[PROTO_MAX_FRAME];
+	sent_n = 0;
+	proto_rx(&pr, fr, proto_build_frame(type, 1, pl, n, fr, sizeof fr));
+}
+
+static void test_protocol_dac(void)
+{
+	setup();
+	const proto_config_t pc = {.eng = &eng, .ctl = &ui, .tx = tx, .caps = PROTO_CAPS_RC6 | PROTO_CAP_DAC};
+	proto_init(&pr, &pc);
+	uint8_t pay[PROTO_MAX_BODY];
+	const uint8_t on[2] = {1, 0}, eq[3] = {1, 0xFF, 0xFF}, bad[3] = {4, 0, 0};
+	request(PT_SET_DAC, on, 2);
+	CHECK(sent_frame(PT_RESULT, pay) == 2 && pay[1] == PR_OK && eng.cfg.dac_mode == 1);
+	request(PT_SET_EQ, eq, 3);
+	CHECK(sent_frame(PT_RESULT, pay) == 2 && pay[1] == PR_OK && eng.cfg.eq[1] == 1.0f);
+	request(PT_SET_EQ, bad, 3);
+	CHECK(sent_frame(PT_RESULT, pay) == 2 && pay[1] == PR_BAD_ARG);
+	request(PT_GET_STATE, 0, 0);
+	const int n = sent_frame(PT_STATE, pay);
+	CHECK(n == store_payload_len() + 3 + 10);
+	CHECK(n > 0 && pay[n - 10] == 1 && pay[n - 9] == 0 && pay[n - 6] == 0xFF && pay[n - 5] == 0xFF);
+	/* a change made on the device is announced */
+	sent_n = 0;
+	toggle_dac();
+	proto_tick(&pr, T);
+	CHECK(sent_frame(PT_EVENT, pay) == 3 && pay[0] == PT_SET_DAC && pay[1] == 0);
+}
+
 int main(void)
 {
 	RUN(test_hold_enters_and_leaves);
@@ -172,5 +221,6 @@ int main(void)
 	RUN(test_faders_are_eq_and_effects_locked);
 	RUN(test_flat_is_bit_exact);
 	RUN(test_eq_response);
+	RUN(test_protocol_dac);
 	T_DONE();
 }

@@ -18,6 +18,7 @@ export const T = Object.freeze({
   HELLO: 0x01, GET_FX: 0x02, GET_STATE: 0x03,
   SET_SLOT_FX: 0x10, SET_PARAM: 0x11, SET_WET: 0x12, SET_BYPASS: 0x13, SET_GLOBAL_BYPASS: 0x14,
   SET_MASTER: 0x15, SET_INPUT_GAIN: 0x16, SET_ORDER: 0x17, SET_BPM: 0x18, SET_SYNC: 0x19, SET_OUTPUT_MODE: 0x1A,
+  SET_DAC: 0x1B, SET_EQ: 0x1C,
   SAVE_NOW: 0x20, FACTORY_RESET: 0x21, SUBSCRIBE: 0x30,
   HELLO_RSP: 0x81, FX_DESC: 0x82, STATE: 0x83, RESULT: 0x90,
   EVENT: 0xA0, ADMISSION_ERROR: 0xA1, METERS: 0xA2, PRESET_LOADED: 0xA3,
@@ -26,9 +27,10 @@ export const TYPE_NAMES = Object.freeze(Object.fromEntries(Object.entries(T).map
 export const SETTER_TYPES = Object.freeze([
   T.SET_SLOT_FX, T.SET_PARAM, T.SET_WET, T.SET_BYPASS, T.SET_GLOBAL_BYPASS,
   T.SET_MASTER, T.SET_INPUT_GAIN, T.SET_ORDER, T.SET_BPM, T.SET_SYNC, T.SET_OUTPUT_MODE,
+  T.SET_DAC, T.SET_EQ,
 ]);
 // HELLO_RSP caps (firmware 2026.11.25+): features the device supports. Absent = the rc6 set.
-export const CAP = Object.freeze({ SYNC: 1, OUT_LINE: 2, OUT_LOUD: 4, BATTERY: 8, SAVE: 16, POWER_FLAGS: 32 });
+export const CAP = Object.freeze({ SYNC: 1, OUT_LINE: 2, OUT_LOUD: 4, BATTERY: 8, SAVE: 16, POWER_FLAGS: 32, DAC: 64 });
 export const CAPS_RC6 = 0x3F;
 export const RESULT = Object.freeze({ OK: 0, BAD_ARG: 1, NO_MEMORY: 2, NO_CPU: 3, BUSY: 4, STORAGE: 5 });
 export const FACTORY_RESET_CONFIRM = 0xA5;
@@ -150,6 +152,7 @@ class Reader {
   need(n) { if (this.p + n > this.b.length) throw new ProtocolError('payload too short'); }
   u8() { this.need(1); return this.b[this.p++]; }
   more() { return this.p < this.b.length; }
+  left() { return this.b.length - this.p; }
   u16() { this.need(2); const v = this.dv.getUint16(this.p, true); this.p += 2; return v; }
   i16() { this.need(2); const v = this.dv.getInt16(this.p, true); this.p += 2; return v; }
   u32() { this.need(4); const v = this.dv.getUint32(this.p, true); this.p += 4; return v; }
@@ -190,6 +193,8 @@ export function encodePayload(msg) {
     case T.SET_BPM: w.u16(checkRange('bpm10', msg.bpm10, 300, 3000)); break;
     case T.SET_SYNC: w.u8(msg.on ? 1 : 0); break;
     case T.SET_OUTPUT_MODE: w.u8([0, 1, 2].includes(msg.mode) ? msg.mode : 0); break;
+    case T.SET_DAC: w.u8(msg.on ? 1 : 0).u8(msg.on && msg.flat ? 1 : 0); break;
+    case T.SET_EQ: w.u8(checkRange('band', msg.band, 0, 3)).u16(n2u16(msg.v)); break;
     case T.FACTORY_RESET: w.u8(msg.confirm ?? FACTORY_RESET_CONFIRM); break;
     case T.SUBSCRIBE: w.u8(checkRange('hz', msg.hz, 0, 20)); break;
 
@@ -249,6 +254,12 @@ export function decodePayload(type, payload, { lenient = type >= 0x80 } = {}) {
     case T.SET_BPM: m = { type, bpm10: checkRange('bpm10', r.u16(), 300, 3000) }; break;
     case T.SET_SYNC: { const v = r.u8(); if (v > 1) throw new ProtocolError('sync must be 0 or 1'); m = { type, on: v === 1 }; break; }
     case T.SET_OUTPUT_MODE: { const v = r.u8(); if (v > 2) throw new ProtocolError('output mode must be 0, 1 or 2'); m = { type, mode: v }; break; }
+    case T.SET_DAC: {
+      const on = r.u8(), flat = r.u8();
+      if (on > 1 || flat > 1) throw new ProtocolError('dac flags must be 0 or 1');
+      m = { type, on: on === 1, flat: flat === 1 }; break;
+    }
+    case T.SET_EQ: m = { type, band: checkRange('band', r.u8(), 0, 3), v: u162n(r.u16()) }; break;
     case T.FACTORY_RESET: m = { type, confirm: r.u8() }; break;
     case T.SUBSCRIBE: m = { type, hz: checkRange('hz', r.u8(), 0, 20) }; break;
 
@@ -304,7 +315,8 @@ function isPermutation(o) {
 }
 
 // STATE: fx_id[4] bypass[4] order[4] global u8, reserved u8, fx_count u8, in_gain_cdB i16, master u16n,
-// bpm10 u16, wet[4] u16n, params[4][fx_count][4] u16n, ui_mode u8, edit_slot u8, out_mode u8 (v1-rc4+)
+// bpm10 u16, wet[4] u16n, params[4][fx_count][4] u16n, ui_mode u8, edit_slot u8, out_mode u8 (v1-rc4+),
+// then with caps DAC: dac_mode u8, dac_flat u8, eq[4] u16n
 function encodeState(w, s) {
   const fxCount = s.fxCount;
   for (let i = 0; i < 4; i++) w.u8(s.fxId[i]);
@@ -314,6 +326,7 @@ function encodeState(w, s) {
   for (let i = 0; i < 4; i++) w.u16(n2u16(s.wet[i]));
   for (let sl = 0; sl < 4; sl++) for (let f = 0; f < fxCount; f++) for (let p = 0; p < 4; p++) w.u16(n2u16(s.params[sl][f][p]));
   w.u8(s.uiMode).u8(s.editSlot).u8([0, 1, 2].includes(s.outMode) ? s.outMode : 0);
+  if (s.eq) { w.u8(s.dacMode ? 1 : 0).u8(s.dacFlat ? 1 : 0); for (let i = 0; i < 4; i++) w.u16(n2u16(s.eq[i])); }
 }
 function decodeState(r) {
   const fxId = [r.u8(), r.u8(), r.u8(), r.u8()];
@@ -334,7 +347,12 @@ function decodeState(r) {
   const uiMode = r.u8(), editSlot = r.u8();
   const outMode = r.more() ? r.u8() : 0;   // firmware v1-rc4+: headphone-jack mode (older: absent = headphones)
   if (outMode > 2) throw new ProtocolError('state: bad output mode');
-  return { type: T.STATE, fxId, bypass, order, globalBypass, syncOn, fxCount, inGainCdB, master, bpm10, wet, params, uiMode, editSlot, outMode };
+  const st = { type: T.STATE, fxId, bypass, order, globalBypass, syncOn, fxCount, inGainCdB, master, bpm10, wet, params, uiMode, editSlot, outMode };
+  if (r.left() >= 10) {   // DAC mode (caps DAC); fewer bytes are unknown trailing data
+    st.dacMode = r.u8() !== 0; st.dacFlat = r.u8() !== 0;
+    st.eq = [u162n(r.u16()), u162n(r.u16()), u162n(r.u16()), u162n(r.u16())];
+  }
+  return st;
 }
 
 /** Build a ready-to-send frame for a message object. */

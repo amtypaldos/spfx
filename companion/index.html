@@ -64,6 +64,20 @@
           </div>
         </div>
 
+        <div class="card" aria-labelledby="dacTitle">
+          <h2 id="dacTitle">DAC mode</h2>
+          <div class="global">
+            <button id="dacOn" class="toggle" type="button" aria-pressed="false" aria-describedby="dacHelp"><span class="sw" aria-hidden="true"></span><span>DAC mode</span></button>
+            <button id="dacFlat" class="toggle" type="button" aria-pressed="false"><span class="sw" aria-hidden="true"></span><span>EQ off (compare)</span></button>
+            <div class="ctl"><div class="top"><label class="name" for="eq0">Bass <small>80 Hz</small></label><span class="val" id="eqVal0"></span></div><input id="eq0" type="range" min="0" max="200" step="1" value="100"></div>
+            <div class="ctl"><div class="top"><label class="name" for="eq1">Low mid <small>350 Hz</small></label><span class="val" id="eqVal1"></span></div><input id="eq1" type="range" min="0" max="200" step="1" value="100"></div>
+            <div class="ctl"><div class="top"><label class="name" for="eq2">Presence <small>3 kHz</small></label><span class="val" id="eqVal2"></span></div><input id="eq2" type="range" min="0" max="200" step="1" value="100"></div>
+            <div class="ctl"><div class="top"><label class="name" for="eq3">Air <small>10 kHz</small></label><span class="val" id="eqVal3"></span></div><input id="eq3" type="range" min="0" max="200" step="1" value="100"></div>
+            <p class="hint" id="dacHelp">Effects off, with a 4-band EQ: the SP-1 as a headphone DAC. On the device, hold PLAY for 3 s. A boost lowers the whole signal by the same amount so it cannot clip. The EQ is saved on the device; it always starts in normal mode.</p>
+            <p class="hint" id="dacNote" role="status" hidden>DAC mode is on: the effect settings below are not heard.</p>
+          </div>
+        </div>
+
         <div class="card" aria-labelledby="lvTitle">
           <h2 id="lvTitle">Levels</h2>
           <div class="levels">

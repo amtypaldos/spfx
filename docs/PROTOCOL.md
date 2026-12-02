@@ -36,6 +36,8 @@ Max body 512 bytes (payload 500 + 5 bytes of overhead + COBS expansion is handle
 | 0x18 | SET_BPM | `bpm10 u16` (300..3000) | 0x90 |
 | 0x19 | SET_SYNC | `on u8` (0 or 1): start/stop the sync-jack clock (MIDI clock + PO pulses) | 0x90 |
 | 0x1A | SET_OUTPUT_MODE | `mode u8`: headphone jack 0 = headphones (default), 1 = line out (+36 dB; firmware v1-rc4+), 2 = loud (+15 dB; v1-rc5+). A mode whose `caps` bit (OUT_LINE / OUT_LOUD) is clear is answered with code 1 | 0x90 |
+| 0x1B | SET_DAC | `mode u8, flat u8` (each 0 or 1): DAC mode on/off, and its EQ switched off for comparison (`flat` is ignored, stored as 0, when `mode` is 0). Needs `caps` DAC | 0x90 |
+| 0x1C | SET_EQ | `band u8` (0..3: 80 Hz shelf, 350 Hz, 3 kHz, 10 kHz shelf), `v u16n` (fader position, 0.5 = flat; gain 0 within 0.04 of the middle, else linear to ±9 dB at the ends). Needs `caps` DAC | 0x90 |
 | 0x20 | SAVE_NOW | - | 0x90 |
 | 0x21 | FACTORY_RESET | `0xA5` (confirmation byte) | 0x90 |
 | 0x30 | SUBSCRIBE | `hz u8` (0 = off, 1..20) | 0x90 |
@@ -53,7 +55,8 @@ Max body 512 bytes (payload 500 + 5 bytes of overhead + COBS expansion is handle
 | 3 | BATTERY | METERS carries a meaningful `batt_pct` |
 | 4 | SAVE | SAVE_NOW has a storage backend |
 | 5 | POWER_FLAGS | METERS flags bits 1-2 (USB power, charging) are reported |
-| 6-31 | reserved | 0; each new optional feature takes the next bit in the same spec change |
+| 6 | DAC | DAC mode: SET_DAC, SET_EQ, the same two as EVENTs, and the DAC bytes at the end of STATE |
+| 7-31 | reserved | 0; each new optional feature takes the next bit in the same spec change |
 
 The `fw` string is for display only. From 2026.11.25 it is date-based, `sp1fx-YYYY.MM.DD` (a second release on the same day appends `.2`, `.3`); earlier images used `sp1fx-v1-rcN`. Hosts must not parse it to decide features: use `caps`. A build that is not exactly a tagged, clean tree appends `+<commit>` (and `.d<4 hex>` when `firmware/` has uncommitted changes), for example `sp1fx-2026.11.25.2+19a19a1.d48af`, so two images with the same release number can be told apart. Release images keep the plain string. At most 64 characters.
 
@@ -72,7 +75,8 @@ The `fw` string is for display only. From 2026.11.25 it is date-based, `sp1fx-YY
 **0xA2 METERS** (only while subscribed): `in_peak u16, out_peak u16` (linear, 32768 = full scale, peak since the last report), `cpu_pct u8, cpu_peak_pct u8, mem_used u32, in_clips u32, out_clips u32, underruns u32, overruns u32, nan_events u32, ui_mode u8, edit_slot u8, flags u8` (bit0 = global bypass; added in firmware v1-rc3, 0 before: bit1 = USB power present, bit2 = battery charging, bit3 = overload guard forced bypass, bits 4-7 = slots 1-4 switched off by the overload guard), then (firmware v1-rc6+) `batt_pct u8` (battery 0..100 %, 255 unknown; calculated, uncalibrated). Hosts must accept METERS with or without the trailing `batt_pct`; companions older than rc6 reject it.
 
 ## Definitions (v1)
-- Device-only state: DAC mode and its EQ (hold PLAY 3 s) are not part of STATE and have no messages. While DAC mode is on, effect settings are accepted as usual but not heard. FACTORY_RESET leaves DAC mode and flattens the EQ.
+- **DAC mode** (hold PLAY 3 s, or SET_DAC): effects are off and the signal goes through a 4-band EQ. A device setting, not part of a preset. While it is on, effect settings are accepted as usual but not heard. FACTORY_RESET leaves DAC mode and flattens the EQ. The EQ is saved on the device; the mode is not.
+- STATE from firmware with `caps` DAC appends, after `out_mode`: `dac_mode u8, dac_flat u8, eq[4] u16n`. Absent = no DAC mode.
 - `fx_count` counts **None** (id 0), so it is 14 for the current effect set (11 before the filter split below, 12 in an intermediate, never released build). Effect ids are the firmware enum: none, low_pass, chorus, delay, reverb, saturation, flanger, bitcrusher, tremolo, compressor, tape_wobble, high_pass, band_pass, notch. New effects are always appended at the end, so an existing id never changes meaning.
 - **Filter split** (released in 2026.12.02; before it, id 1 was a single multimode "Filter" with a Type parameter Low-pass / High-pass / Band-pass / Notch). The four types are now four effects on one shared filter core: id 1 **Low-pass**, id 11 **High-pass**, id 12 **Band-pass**, id 13 **Notch** (the ids 11..13 are appended, so existing ids never move). All four have the same parameters: Cutoff (Hz, log, 20..20000), Resonance (%), Drive (%), Output gain (dB, -12..0, a trim: it can only lower the level; default 0 dB). The old Type parameter is gone (parameter 3 of id 1 changed meaning from Type to Output gain). Band-pass is normalised to unity gain at the cutoff; the Notch has unity gain away from it. Defaults (cutoff / resonance): low-pass 900 Hz / 50 %, high-pass 250 Hz / 35 %, band-pass 1000 Hz / 70 %, notch 1000 Hz / 40 %. Same declared cost for all four (130 cycles, 0 memory).
   - A STATE with `fx_count` 11 is the pre-split layout, 14 the current one. (12 existed only in a short-lived intermediate build with Low-pass and High-pass and was never released.) A host reads `fx_count` and GET_FX for each effect (no new `caps` bit: the host builds its table from the device).

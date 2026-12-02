@@ -11,6 +11,7 @@ nothing; VOL, the jack-level hold and FN power-off work. The EQ values are saved
 Test at low volume: 1. tap PLAY still toggles bypass; release the hold early: nothing changes. 2. enter and leave
 while music plays: no loud jump or bang. 3. each fader: boost and cut audible where expected, no distortion on loud
 material. 4. leave, save, power cycle: starts normal; enter again: the EQ is back. 5. console `d`: note the load.
+6. Companion (the one from this branch): the DAC mode card follows the device and the other way round.
 
 ## 2026.11.25.2 = 2026.11.25 + jack level from VOL+/VOL- -- NOT RUN ON HARDWARE
 

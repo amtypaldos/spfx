@@ -20,7 +20,15 @@ static void rearm(controller_t *c)
 	for (int i = 0; i < 4; i++) takeover_arm(&c->to[i], fx_value(c, i));
 }
 
-void controller_resync(controller_t *c) { rearm(c); }
+void controller_resync(controller_t *c)
+{
+	if (c->eng->cfg.dac_mode) { /* the host may have switched DAC mode on while editing */
+		c->mode = UI_PERFORM;
+		c->held_slot = -1;
+		c->selecting = 0;
+	}
+	rearm(c);
+}
 
 void controller_set_presets(controller_t *c, int count, int (*fill)(void *, int, store_data_t *), void *ctx)
 {
@@ -89,7 +97,10 @@ static void handle(controller_t *c, const gesture_event_t *ev, uint32_t now)
 		/* DAC mode: the effect controls do nothing; VOL, jack level, power off and PLAY work */
 		switch (ev->type) {
 		case GE_GLOBAL_BYPASS:
-			if (e->cfg.dac_mode) engine_set_dac_flat(e, !e->cfg.dac_flat);
+			if (e->cfg.dac_mode) {
+				engine_set_dac_flat(e, !e->cfg.dac_flat);
+				push_ev(c, CTL_EV_DAC, 0, 1, e->cfg.dac_flat, 0.0f);
+			}
 			return;
 		case GE_VOL: case GE_POWER_OFF: case GE_OUT_LEVEL: case GE_DAC_MODE:
 			break;
@@ -214,6 +225,7 @@ void controller_tick(controller_t *c, uint32_t now, uint16_t buttons, const floa
 		c->selecting = 0;
 		rearm(c);
 		changed(c, now);
+		push_ev(c, CTL_EV_DAC, 0, c->eng->cfg.dac_mode, 0, 0.0f);
 		engine_set_duck(c->eng, 0);
 	}
 	if (c->dac_flash_on && now - c->dac_flash_t0 >= PRESET_FLASH_MS) c->dac_flash_on = 0;
@@ -228,6 +240,7 @@ void controller_tick(controller_t *c, uint32_t now, uint16_t buttons, const floa
 		if (c->eng->cfg.dac_mode) {
 			if (v == c->eng->cfg.eq[i]) continue;
 			engine_set_eq(c->eng, i, v);
+			push_ev(c, CTL_EV_EQ, i, 0, 0, c->eng->cfg.eq[i]);
 		} else if (c->mode == UI_EDIT) {
 			int id = c->eng->cfg.fx_id[c->edit_slot];
 			const fx_desc *d = fx_get(id);

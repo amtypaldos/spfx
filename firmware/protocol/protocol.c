@@ -223,12 +223,23 @@ static size_t build_state(proto_t *p, uint8_t *out, size_t cap)
 	d.cfg = p->c.eng->cfg;
 	d.bpm = p->bpm;
 	d.sync_on = p->sync_on;
-	uint16_t n = store_encode(&d, out, (uint16_t)(cap - 3));
+	uint16_t n = store_encode(&d, out, (uint16_t)(cap - 13));
 	if (n == 0) return 0;
 	out[n] = p->c.ctl ? (uint8_t)p->c.ctl->mode : 0;
 	out[n + 1] = p->c.ctl ? (uint8_t)p->c.ctl->edit_slot : 0;
 	out[n + 2] = p->out_mode;   /* rc4: headphone-jack output mode */
-	return (size_t)n + 3;
+	size_t m = (size_t)n + 3;
+	if (p->c.caps & PROTO_CAP_DAC) {
+		const engine_config_t *cf = &p->c.eng->cfg;
+		out[m++] = cf->dac_mode;
+		out[m++] = cf->dac_flat;
+		for (int b = 0; b < EQ_BANDS; b++) {
+			const uint16_t q = q16(cf->eq[b]);
+			out[m++] = (uint8_t)q;
+			out[m++] = (uint8_t)(q >> 8);
+		}
+	}
+	return m;
 }
 
 static uint8_t map_status(engine_status s)
@@ -339,6 +350,18 @@ static void handle(proto_t *p, const proto_frame_t *f)
 		if ((a[0] == 1 && !(p->c.caps & PROTO_CAP_OUT_LINE)) ||
 		    (a[0] == 2 && !(p->c.caps & PROTO_CAP_OUT_LOUD))) { code = PR_BAD_ARG; break; }
 		p->out_mode = a[0];
+		break;
+	case PT_SET_DAC:
+		NEED(2);
+		if (!(p->c.caps & PROTO_CAP_DAC) || a[0] > 1 || a[1] > 1) { code = PR_BAD_ARG; break; }
+		if (a[0] != e->cfg.dac_mode) engine_set_dac(e, a[0]);
+		engine_set_dac_flat(e, a[0] && a[1]);
+		break;
+	case PT_SET_EQ:
+		NEED(3);
+		if (!(p->c.caps & PROTO_CAP_DAC) || a[0] >= EQ_BANDS) { code = PR_BAD_ARG; break; }
+		engine_set_eq(e, a[0], uq16(rd16(a + 1)));
+		drop_pending(&p->ev_eq[a[0]]);
 		break;
 	case PT_SAVE_NOW:
 		NEED(0);
@@ -456,6 +479,18 @@ static void flush_one(proto_t *p, proto_fader_ev_t *f, int force, int kind, int 
 	f->last_sent_ms = p->now_ms;
 }
 
+static void flush_eq(proto_t *p, int b)
+{
+	proto_fader_ev_t *f = &p->ev_eq[b];
+	if (!f->pending || (f->ever_sent && p->now_ms - f->last_sent_ms < PROTO_EVENT_MIN_INTERVAL_MS)) return;
+	const uint16_t q = q16(f->value);
+	const uint8_t pl[3] = {(uint8_t)b, (uint8_t)q, (uint8_t)(q >> 8)};
+	send_event(p, PT_SET_EQ, pl, 3);
+	f->pending = 0;
+	f->ever_sent = 1;
+	f->last_sent_ms = p->now_ms;
+}
+
 static void drain_events(proto_t *p)
 {
 	controller_t *c = p->c.ctl;
@@ -496,6 +531,17 @@ static void drain_events(proto_t *p)
 			send_event(p, PT_SET_MASTER, pl, 2);
 			break;
 		}
+		case CTL_EV_DAC: {
+			if (!(p->c.caps & PROTO_CAP_DAC)) break;
+			const uint8_t pl[2] = {ev.a ? 1 : 0, ev.b ? 1 : 0};
+			send_event(p, PT_SET_DAC, pl, 2);
+			break;
+		}
+		case CTL_EV_EQ:
+			if (!(p->c.caps & PROTO_CAP_DAC) || ev.slot >= EQ_BANDS) break;
+			p->ev_eq[ev.slot].pending = 1;
+			p->ev_eq[ev.slot].value = ev.v;
+			break;
 		case CTL_EV_PRESET: {
 			/* everything changed: drop stale per-control events, tell the host to re-read state */
 			for (int sl = 0; sl < ENGINE_SLOTS; sl++) {
@@ -524,6 +570,7 @@ static void drain_events(proto_t *p)
 		flush_one(p, &p->ev_wet[s], 0, 0, s, 0);
 		for (int i = 0; i < FX_MAX_PARAMS; i++) flush_one(p, &p->ev_param[s][i], 0, 1, s, i);
 	}
+	for (int b = 0; b < EQ_BANDS; b++) flush_eq(p, b);
 }
 
 /* ---------------------------------------------------------------- meters */

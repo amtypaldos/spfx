@@ -27,7 +27,9 @@ typedef enum {
 	CTL_EV_GLOBAL_BYPASS,     /* a = on */
 	CTL_EV_MASTER,            /* v */
 	CTL_EV_ADMISSION,         /* slot, a = rejected fx id, b = engine_status */
-	CTL_EV_PRESET             /* a = preset index just loaded: the host should re-read the whole state */
+	CTL_EV_PRESET,            /* a = preset index just loaded: the host should re-read the whole state */
+	CTL_EV_DAC,               /* a = DAC mode on, b = EQ off for comparison */
+	CTL_EV_EQ                 /* slot = EQ band, v = fader position */
 } ctl_event_kind;
 
 typedef struct {

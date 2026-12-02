@@ -25,6 +25,12 @@ const toDb = (peak) => (peak <= 0 ? -Infinity : 20 * Math.log10(peak / 32768));
 const TOUCH_MS = 450;
 const RANGE_MAX = 200;
 
+/** Fader position -> dB, as firmware/dsp/eq.c eq_fader_db(). */
+export function eqDb(v) {
+  const d = v - 0.5, a = Math.abs(d);
+  return a <= 0.04 ? 0 : Math.sign(d) * Math.min(9, ((a - 0.04) / 0.46) * 9);
+}
+
 export function mountUI({ store, ctl, library, env }) {
   const touched = new WeakMap();      // range element -> time of last user edit (don't fight an active drag)
   const markTouched = (el) => touched.set(el, performance.now());
@@ -92,6 +98,9 @@ export function mountUI({ store, ctl, library, env }) {
   bind($('gain'), () => ctl.setInputGainDb(Number($('gain').value) / 10));
   $('gBypass').addEventListener('click', () => ctl.setGlobalBypass(!store.model.globalBypass));
   $('gSync').addEventListener('click', () => ctl.setSync(!store.model.syncOn));
+  $('dacOn').addEventListener('click', () => ctl.setDac(!store.model.dacMode));
+  $('dacFlat').addEventListener('click', () => ctl.setDac(true, !store.model.dacFlat));
+  for (let b = 0; b < 4; b++) bind($(`eq${b}`), () => ctl.setEq(b, Number($(`eq${b}`).value) / 200));
   const LEVEL_DB = { 0: 0, 2: 15, 1: 36 };
   $('outMode').addEventListener('change', (e) => {
     const mode = Number(e.target.value), cur = store.model.outMode;
@@ -226,6 +235,15 @@ export function mountUI({ store, ctl, library, env }) {
     $('gBypass').setAttribute('aria-pressed', String(m.globalBypass));
     $('gSync').setAttribute('aria-pressed', String(m.syncOn));
     $('outMode').value = String(m.outMode ?? 0);
+    $('dacOn').setAttribute('aria-pressed', String(m.dacMode));
+    $('dacFlat').setAttribute('aria-pressed', String(m.dacFlat));
+    $('dacNote').hidden = !m.dacMode;
+    for (let b = 0; b < 4; b++) {
+      const el = $(`eq${b}`), db = eqDb(m.eq[b]);
+      setRange(el, m.eq[b]);
+      $(`eqVal${b}`).textContent = `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`;
+      el.setAttribute('aria-valuetext', $(`eqVal${b}`).textContent);
+    }
     setRange($('master'), m.master); $('masterVal').textContent = `${Math.round(m.master * 100)} %`;
     $('master').setAttribute('aria-valuetext', $('masterVal').textContent);
     const g = $('gain');
@@ -288,6 +306,11 @@ export function mountUI({ store, ctl, library, env }) {
     const gs = $('gSync');
     if (u.includes('gSync')) gs.disabled = true;
     gs.title = u.includes('gSync') ? need : '';
+    for (const id of ['dacOn', 'dacFlat', 'eq0', 'eq1', 'eq2', 'eq3']) {
+      if (u.includes('dac')) $(id).disabled = true;
+      $(id).title = u.includes('dac') ? need : '';
+    }
+    if (m.synced && !m.dacMode) $('dacFlat').disabled = true;
     for (const o of $('outMode').options) {
       const off = u.includes(`outMode:${o.value}`);
       o.disabled = off; o.title = off ? need : '';
