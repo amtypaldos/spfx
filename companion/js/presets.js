@@ -63,8 +63,18 @@ export function validatePreset(input, fxTable) {
   for (let i = 0; i < 4; i++) {
     const s = input.slots[i];
     if (!isObj(s)) return fail(`Slot ${i + 1} must be an object.`);
-    if (typeof s.fx !== 'string' || !keys.has(s.fx)) return fail(`Slot ${i + 1}: unknown effect${typeof s.fx === 'string' ? ` "${cleanName(s.fx).slice(0, 24)}"` : ''}.`);
-    const fxEntry = fxTable[keys.get(s.fx)];
+    // Presets saved before the filter split: "filter" with Type as parameter 3 (docs/PROTOCOL.md, "Filter split").
+    let rawParams = s.params;
+    let fxName = s.fx;
+    if (fxName === 'filter' && !keys.has('filter') && keys.has('low_pass') && keys.has('high_pass')) {
+      const t = Array.isArray(rawParams) && isNum(rawParams[3]) ? clamp(rawParams[3], 0, 1) : 0;
+      const type = Math.min(3, Math.floor(t * 4)); // 0 Low-pass, 1 High-pass, 2 Band-pass, 3 Notch
+      if (type >= 2) warnings.push(`Slot ${i + 1}: the ${type === 2 ? 'band-pass' : 'notch'} filter no longer exists; using a low-pass.`);
+      fxName = type === 1 ? 'high_pass' : 'low_pass';
+      rawParams = Array.isArray(rawParams) ? [rawParams[0], rawParams[1], rawParams[2], 1.0] : undefined;
+    }
+    if (typeof fxName !== 'string' || !keys.has(fxName)) return fail(`Slot ${i + 1}: unknown effect${typeof s.fx === 'string' ? ` "${cleanName(s.fx).slice(0, 24)}"` : ''}.`);
+    const fxEntry = fxTable[keys.get(fxName)];
     const wet = num(s.wet, 0, 1, 1, `Slot ${i + 1} wet`);
     let bypass = false;
     if (s.bypass !== undefined) {
@@ -73,10 +83,10 @@ export function validatePreset(input, fxTable) {
     }
     const params = [0, 1, 2, 3].map((p) => {
       const def = fxEntry.params[p] ? defaultNorm(fxEntry.params[p]) : 0;
-      const raw = Array.isArray(s.params) ? s.params[p] : undefined;
+      const raw = Array.isArray(rawParams) ? rawParams[p] : undefined;
       return num(raw, 0, 1, def, `Slot ${i + 1} param ${p + 1}`);
     });
-    slots.push({ fx: s.fx, bypass, wet, params });
+    slots.push({ fx: fxName, bypass, wet, params });
   }
   return { ok: true, preset: { schema: PRESET_SCHEMA, version: PRESET_VERSION, name, inputGainDb, master, bpm, order, globalBypass, slots }, warnings, errors };
 }
@@ -120,7 +130,7 @@ export const FACTORY_PRESETS = [
   // "Dub delay" does not exist yet: plain delay stands in.
   P('Dub Station', [
     S('saturation', 0.6, [0.4, 0.7, 0.5, 0.5]),
-    S('filter', 1.0, [0.5, 0.4, 0.0, 0.0]),
+    S('low_pass', 1.0, [0.5, 0.4, 0.0, 1.0]),
     S('delay', 0.4, [0.6, 0.5, 0.4, 0.5]),
     S('reverb', 0.3, [0.5, 0.5, 0.5, 0.15]),
   ], { bpm: 140 }),
@@ -131,7 +141,7 @@ export const FACTORY_PRESETS = [
     S('reverb', 0.2, [0.15, 0.3, 0.6, 0.05]),    // short decay (~0.5 s)
   ], { bpm: 90 }),
   P('House', [
-    S('filter', 1.0, [0.7, 0.35, 0.1, 0.0]),
+    S('low_pass', 1.0, [0.7, 0.35, 0.1, 1.0]),
     S('chorus', 0.5, [0.35, 0.5, 0.1, 0.7]),
     S('delay', 0.3, [0.55, 0.4, 0.5, 0.6]),
     S('reverb', 0.2, [0.4, 0.5, 0.5, 0.1]),
@@ -140,7 +150,7 @@ export const FACTORY_PRESETS = [
     S('saturation', 0.7, [0.5, 0.5, 0.5, 0.5]),
     S('tape_wobble', 1.0, [0.35, 0.25, 0.45, 0.2]),
     S('bitcrusher', 0.45, [0.6, 0.6, 0.55, 0.5]),
-    S('filter', 1.0, [0.55, 0.2, 0.0, 0.0]),
+    S('low_pass', 1.0, [0.55, 0.2, 0.0, 1.0]),
   ], { bpm: 80 }),
   P('Ambient', [
     S('chorus', 0.6, [0.2, 0.6, 0.2, 0.9]),

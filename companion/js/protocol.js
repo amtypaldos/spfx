@@ -5,7 +5,7 @@
 export const PROTO_VERSION = 1;
 export const MAX_BODY = 512;          // PROTOCOL.md: max body 512 bytes
 export const MAX_PAYLOAD = 500;       // PROTOCOL.md: payload 0..500 bytes
-// PROTOCOL_NOTES.md #1: the 0x83 STATE payload (383 bytes for 11 effects) cannot fit in 250.
+// PROTOCOL_NOTES.md #1: the 0x83 STATE payload (383 bytes for 11 effects, 416 for 12) cannot fit in 250.
 // Receivers therefore accept larger bodies; senders of everything else stay within MAX_BODY.
 export const MAX_BODY_RX = 1024;
 

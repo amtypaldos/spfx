@@ -19,7 +19,7 @@ void engine_config_default(engine_config_t *c)
 			for (int i = 0; i < FX_MAX_PARAMS; i++)
 				c->params[s][f][i] = fx_param_default_norm(fx_get(f), i);
 	}
-	c->fx_id[0] = FX_FILTER;
+	c->fx_id[0] = FX_LOWPASS;
 	c->fx_id[1] = FX_CHORUS;
 	c->fx_id[2] = FX_DELAY;
 	c->fx_id[3] = FX_REVERB;

@@ -33,8 +33,8 @@ static void run_noise(int frames, float amp, float *outl, float *outr, float *in
 static void test_wet_dry_and_bypass(void)
 {
 	fresh(850);
-	CHECK(engine_assign(&eng, 0, FX_FILTER) == ENG_OK);
-	const fx_desc *d = fx_get(FX_FILTER);
+	CHECK(engine_assign(&eng, 0, FX_LOWPASS) == ENG_OK);
+	const fx_desc *d = fx_get(FX_LOWPASS);
 	engine_set_param(&eng, 0, 0, fx_param_unmap(&d->params[0], 300.0f));
 	engine_set_bypass(&eng, 0, 0);
 
@@ -77,7 +77,7 @@ static void test_wet_dry_and_bypass(void)
 static void test_assignment_preserves_state(void)
 {
 	fresh(850);
-	CHECK(engine_assign(&eng, 1, FX_FILTER) == ENG_OK);
+	CHECK(engine_assign(&eng, 1, FX_LOWPASS) == ENG_OK);
 	engine_set_wet(&eng, 1, 0.31f);
 	engine_set_bypass(&eng, 1, 1);
 	engine_set_param(&eng, 1, 0, 0.8f);
@@ -85,14 +85,14 @@ static void test_assignment_preserves_state(void)
 	CHECK_NEAR(eng.cfg.wet[1], 0.31, 1e-6);
 	CHECK(eng.cfg.bypass[1] == 1);
 	engine_set_param(&eng, 1, 0, 0.2f);
-	CHECK(engine_assign(&eng, 1, FX_FILTER) == ENG_OK);
+	CHECK(engine_assign(&eng, 1, FX_LOWPASS) == ENG_OK);
 	/* the filter's cutoff remembered; the chorus's rate remembered separately */
-	CHECK_NEAR(eng.cfg.params[1][FX_FILTER][0], 0.8, 1e-6);
+	CHECK_NEAR(eng.cfg.params[1][FX_LOWPASS][0], 0.8, 1e-6);
 	CHECK_NEAR(eng.cfg.params[1][FX_CHORUS][0], 0.2, 1e-6);
 	/* other slots untouched */
 	CHECK(eng.cfg.fx_id[0] == FX_NONE);
 	/* invalid arguments */
-	CHECK(engine_assign(&eng, 9, FX_FILTER) == ENG_ERR_ARG);
+	CHECK(engine_assign(&eng, 9, FX_LOWPASS) == ENG_ERR_ARG);
 	CHECK(engine_assign(&eng, 0, 99) == ENG_ERR_ARG);
 }
 
@@ -127,7 +127,7 @@ static void test_admission_cpu(void)
 	fresh(230);
 	CHECK(engine_assign(&eng, 0, FX_REVERB) == ENG_ERR_CPU); /* 240 > 230 */
 	CHECK(eng.cfg.fx_id[0] == FX_NONE);
-	CHECK(engine_assign(&eng, 0, FX_FILTER) == ENG_OK);
+	CHECK(engine_assign(&eng, 0, FX_LOWPASS) == ENG_OK);
 	CHECK(engine_assign(&eng, 1, FX_COMPRESSOR) == ENG_ERR_CPU); /* 240 > 230 */
 	fresh(355);
 	CHECK(engine_assign(&eng, 0, FX_REVERB) == ENG_OK);
@@ -160,16 +160,16 @@ static void test_blocks_never_overlap(void)
 static void test_multiple_instances(void)
 {
 	fresh(850);
-	CHECK(engine_assign(&eng, 0, FX_FILTER) == ENG_OK);
-	CHECK(engine_assign(&eng, 1, FX_FILTER) == ENG_OK);
+	CHECK(engine_assign(&eng, 0, FX_LOWPASS) == ENG_OK);
+	CHECK(engine_assign(&eng, 1, FX_LOWPASS) == ENG_OK);
 	CHECK(engine_assign(&eng, 2, FX_CHORUS) == ENG_OK);
 	CHECK(engine_assign(&eng, 3, FX_CHORUS) == ENG_OK);
 	for (int s = 0; s < 4; s++) { engine_set_bypass(&eng, s, 0); engine_set_wet(&eng, s, 1.0f); }
 	/* independent parameters per instance */
-	const fx_desc *d = fx_get(FX_FILTER);
+	const fx_desc *d = fx_get(FX_LOWPASS);
 	engine_set_param(&eng, 0, 0, fx_param_unmap(&d->params[0], 200.0f));
 	engine_set_param(&eng, 1, 0, fx_param_unmap(&d->params[0], 9000.0f));
-	CHECK(eng.cfg.params[0][FX_FILTER][0] != eng.cfg.params[1][FX_FILTER][0]);
+	CHECK(eng.cfg.params[0][FX_LOWPASS][0] != eng.cfg.params[1][FX_LOWPASS][0]);
 	static float l[24000], r[24000];
 	run_noise(24000, 0.3f, l, r, 0);
 	for (int i = 0; i < 24000; i++) CHECK(!fx_bad(l[i]) && !fx_bad(r[i]));
@@ -184,7 +184,7 @@ static void test_multiple_instances(void)
 static void test_numerics(void)
 {
 	fresh(850);
-	engine_assign(&eng, 0, FX_FILTER);
+	engine_assign(&eng, 0, FX_LOWPASS);
 	engine_assign(&eng, 1, FX_DELAY);
 	engine_assign(&eng, 2, FX_REVERB);
 	for (int s = 0; s < 3; s++) { engine_set_bypass(&eng, s, 0); engine_set_wet(&eng, s, 1.0f); }
@@ -298,8 +298,8 @@ static void test_set_order(void)
 	/* order matters: compressor then saturation differs from saturation then compressor */
 	fresh(850);
 	engine_assign(&eng, 0, FX_SATURATION);
-	engine_assign(&eng, 1, FX_FILTER);
-	const fx_desc *d = fx_get(FX_FILTER);
+	engine_assign(&eng, 1, FX_LOWPASS);
+	const fx_desc *d = fx_get(FX_LOWPASS);
 	engine_set_param(&eng, 1, 0, fx_param_unmap(&d->params[0], 400.0f));
 	engine_set_param(&eng, 1, 2, 1.0f); /* filter drive */
 	for (int s = 0; s < 2; s++) { engine_set_bypass(&eng, s, 0); engine_set_wet(&eng, s, 1.0f); }
@@ -336,7 +336,7 @@ static float sine_block(float *ph, float *prev, float *o)
 static void test_zero_wet_insert_stops(void)
 {
 	fresh(850);
-	CHECK(engine_assign(&eng, 0, FX_FILTER) == ENG_OK);
+	CHECK(engine_assign(&eng, 0, FX_LOWPASS) == ENG_OK);
 	engine_set_bypass(&eng, 0, 0);
 	engine_set_wet(&eng, 0, 1.0f);
 	float ph = 0, prev = 0;
@@ -406,7 +406,7 @@ static void test_zero_wet_send_stops(void)
 static void test_zero_wet_noise_no_thrash(void)
 {
 	fresh(850);
-	CHECK(engine_assign(&eng, 0, FX_FILTER) == ENG_OK);
+	CHECK(engine_assign(&eng, 0, FX_LOWPASS) == ENG_OK);
 	engine_set_bypass(&eng, 0, 0);
 	float ph = 0, prev = 0;
 	/* wet wobbling below the threshold: stops and stays stopped */
@@ -442,7 +442,7 @@ static void test_zero_wet_not_shed(void)
 	fresh(0xFFFFFFFFu);
 	engine_config_t c;
 	engine_config_default(&c);
-	c.fx_id[0] = FX_FILTER; c.fx_id[1] = FX_REVERB; c.fx_id[2] = FX_TREMOLO; c.fx_id[3] = FX_NONE;
+	c.fx_id[0] = FX_LOWPASS; c.fx_id[1] = FX_REVERB; c.fx_id[2] = FX_TREMOLO; c.fx_id[3] = FX_NONE;
 	for (int s = 0; s < 4; s++) { c.bypass[s] = 0; c.wet[s] = 0.5f; }
 	c.wet[1] = 0.0f; /* the most expensive effect is silent */
 	engine_post_config(&eng, &c);

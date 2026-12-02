@@ -12,10 +12,10 @@ const good = () => structuredClone(FACTORY_PRESETS[0]);
 test('factory presets: names, shape, validity', () => {
   assert.deepEqual(FACTORY_PRESETS.map((p) => p.name), ['Dub Station', 'Boom Bap', 'House', 'Lo-Fi Tape', 'Ambient', 'Clean']);
   const fx = (n) => FACTORY_PRESETS.find((p) => p.name === n).slots.map((s) => s.fx);
-  assert.deepEqual(fx('Dub Station'), ['saturation', 'filter', 'delay', 'reverb']);
+  assert.deepEqual(fx('Dub Station'), ['saturation', 'low_pass', 'delay', 'reverb']);
   assert.deepEqual(fx('Boom Bap'), ['saturation', 'bitcrusher', 'compressor', 'reverb']);
-  assert.deepEqual(fx('House'), ['filter', 'chorus', 'delay', 'reverb']);
-  assert.deepEqual(fx('Lo-Fi Tape'), ['saturation', 'tape_wobble', 'bitcrusher', 'filter']);
+  assert.deepEqual(fx('House'), ['low_pass', 'chorus', 'delay', 'reverb']);
+  assert.deepEqual(fx('Lo-Fi Tape'), ['saturation', 'tape_wobble', 'bitcrusher', 'low_pass']);
   assert.deepEqual(fx('Ambient'), ['chorus', 'delay', 'reverb', 'tremolo']);
   assert.ok(FACTORY_PRESETS.at(-1).slots.every((s) => s.bypass));
   for (const p of FACTORY_PRESETS) {
@@ -155,4 +155,19 @@ test('library: works without storage / with throwing storage / with corrupt data
 test('cleanName', () => {
   assert.equal(cleanName('a\tb\nc'), 'a b c');
   assert.equal(cleanName('   '), '');
+});
+
+test('legacy "filter" presets (before the filter split) are converted on import', () => {
+  const mk = (params) => JSON.stringify({ schema: 'sp1fx.preset', version: 1, name: 'Old', slots: [
+    { fx: 'filter', wet: 1, params }, { fx: 'filter', wet: 1, params: [0.5, 0.5, 0.5, 0.375] }, { fx: 'filter', wet: 1, params: [0.2, 0.3, 0.4, 0.625] }, { fx: 'none' }] });
+  const r = parsePresetText(mk([0.1, 0.2, 0.3, 0.125]), fxTable);
+  assert.ok(r.ok, JSON.stringify(r.errors));
+  const sl = r.preset.slots;
+  assert.deepEqual(sl.map((s) => s.fx), ['low_pass', 'high_pass', 'low_pass', 'none']);
+  assert.deepEqual(sl[0].params, [0.1, 0.2, 0.3, 1]);       // Type -> Output gain 0 dB
+  assert.deepEqual(sl[1].params, [0.5, 0.5, 0.5, 1]);
+  assert.ok(r.warnings.some((w) => /band-pass/.test(w)), 'band-pass becomes low-pass with a warning');
+  // without the new keys (an older device table) "filter" is still not invented
+  const old = fxTable.filter((f) => f.name !== 'Low-pass' && f.name !== 'High-pass');
+  assert.equal(parsePresetText(mk([0, 0, 0, 0]), old).ok, false);
 });

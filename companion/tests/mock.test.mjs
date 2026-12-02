@@ -6,9 +6,10 @@ import { Controller } from '../js/controller.js';
 import { Store, createModel, unsupported, hasCap } from '../js/state.js';
 import { T, RESULT, CAP, CAPS_RC6 } from '../js/protocol.js';
 import { FACTORY_PRESETS } from '../js/presets.js';
+import { fxKey } from '../js/fx.js';
 import { fxTable, tick } from './helpers.mjs';
 
-const ID = Object.fromEntries(fxTable.map((f) => [f.name.toLowerCase().replace(/ /g, '_'), f.id]));
+const ID = Object.fromEntries(fxTable.map((f) => [fxKey(f.name), f.id]));
 
 function rig(opts = {}) {
   const dev = new MockDevice(fxTable, { rng: mulberry32(1) });
@@ -20,14 +21,15 @@ function rig(opts = {}) {
 }
 const settle = async (n = 5) => { for (let i = 0; i < n; i++) await tick(); };
 
-test('client: handshake HELLO -> GET_FX x11 -> GET_STATE -> SUBSCRIBE through real framing', async () => {
+test('client: handshake HELLO -> GET_FX x12 -> GET_STATE -> SUBSCRIBE through real framing', async () => {
   const { dev, tr, store, ctl } = rig();
   await ctl.connect(tr, 'demo');
   const m = store.model;
   assert.equal(m.conn, 'connected'); assert.equal(m.fw, dev.fw); assert.equal(m.poolBytes, 153600); assert.equal(m.cpuBudget, 850);
-  assert.equal(m.fxTable.length, 11);
+  assert.equal(m.fxTable.length, 12);
   assert.equal(m.fxTable[3].name, 'Delay'); assert.equal(m.fxTable[3].memBytes, 76800);
-  assert.equal(m.fxTable[1].params[3].labels, 'Low-pass,High-pass,Band-pass,Notch');
+  assert.equal(m.fxTable[1].name, 'Low-pass'); assert.equal(m.fxTable[11].name, 'High-pass');
+  assert.equal(m.fxTable[1].params[3].name, 'Output gain'); assert.equal(m.fxTable[11].params[3].max, 0);
   assert.deepEqual(m.slots.map((s) => s.fx), dev.s.fxId);
   assert.equal(dev.hz, 10);
   assert.ok(m.synced);
@@ -41,8 +43,8 @@ test('mock: admission failure memory (code 2) keeps previous assignment and repo
   // slots: saturation, filter, delay, reverb. Put a second delay into slot 2 (idx 1): 76800*2+43120 = 196720 > 153600
   const code = await ctl.setSlotFx(1, ID.delay);
   assert.equal(code, RESULT.NO_MEMORY);
-  assert.equal(dev.s.fxId[1], ID.filter, 'device kept previous assignment');
-  assert.equal(store.model.slots[1].fx, ID.filter, 'UI reverted');
+  assert.equal(dev.s.fxId[1], ID.low_pass, 'device kept previous assignment');
+  assert.equal(store.model.slots[1].fx, ID.low_pass, 'UI reverted');
   assert.equal(notices.at(-1).text, 'Not enough DSP memory for Delay in slot 2; slot unchanged.');
   await ctl.disconnect();
 });

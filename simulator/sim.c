@@ -1,7 +1,7 @@
 /* SP-1 FX host simulator: runs the real firmware DSP engine over a WAV file.
  *
  *   sp1fx_sim --list
- *   sp1fx_sim in.wav out.wav --slot 1=filter --param 1.1=800 --wet 1=1 [--slot 2=delay ...]
+ *   sp1fx_sim in.wav out.wav --slot 1=low-pass --param 1.1=800 --wet 1=1 [--slot 2=delay ...]
  *             [--tail 3] [--block 64] [--pool 150] [--bits 16|24|32] [--bench]
  *
  * --param SLOT.IDX=VALUE uses REAL units (Hz, ms, %, dB...), as listed by --list.
@@ -31,6 +31,8 @@ static int find_fx(const char *name)
 	for (int i = 0; i < FX_COUNT; i++)
 		if (ieq(fx_get(i)->name, name)) return i;
 	if (ieq(name, "tape")) return FX_TAPE_WOBBLE;
+	if (ieq(name, "filter") || ieq(name, "lowpass") || ieq(name, "lp")) return FX_LOWPASS; /* "filter" before the split */
+	if (ieq(name, "highpass") || ieq(name, "hp")) return FX_HIGHPASS;
 	return -1;
 }
 

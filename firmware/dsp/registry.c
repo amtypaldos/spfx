@@ -1,14 +1,14 @@
 #include "fx.h"
 #include <math.h>
 
-extern const fx_desc fx_desc_none, fx_desc_filter, fx_desc_chorus, fx_desc_delay,
+extern const fx_desc fx_desc_none, fx_desc_lowpass, fx_desc_chorus, fx_desc_delay,
 	fx_desc_reverb, fx_desc_saturation, fx_desc_flanger, fx_desc_bitcrusher,
-	fx_desc_tremolo, fx_desc_compressor, fx_desc_tape_wobble;
+	fx_desc_tremolo, fx_desc_compressor, fx_desc_tape_wobble, fx_desc_highpass;
 
 static const fx_desc *const table[FX_COUNT] = {
-	&fx_desc_none, &fx_desc_filter, &fx_desc_chorus, &fx_desc_delay,
+	&fx_desc_none, &fx_desc_lowpass, &fx_desc_chorus, &fx_desc_delay,
 	&fx_desc_reverb, &fx_desc_saturation, &fx_desc_flanger, &fx_desc_bitcrusher,
-	&fx_desc_tremolo, &fx_desc_compressor, &fx_desc_tape_wobble,
+	&fx_desc_tremolo, &fx_desc_compressor, &fx_desc_tape_wobble, &fx_desc_highpass,
 };
 
 const fx_desc *fx_get(int id)

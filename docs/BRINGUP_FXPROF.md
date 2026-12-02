@@ -14,15 +14,15 @@ Build (never flashes): `firmware/scripts/build_firmware.sh --app fxprof` (reprod
 
 - **No audio input and no audio output.** No I2S, no USB audio, the codec oscillator is off
   and both codecs are held in reset: the speaker and headphones stay silent by construction.
-- A bench thread runs **37 cases** through the real engine (`firmware/audio/fxprof_core.c`)
+- A bench thread runs **40 cases** through the real engine (`firmware/audio/fxprof_core.c`)
   on a looping synthetic signal (white noise -20 dBFS RMS + 220 Hz + 3.3 kHz sines, peaks
   < 0.6, different on L and R):
   - case 0: **Clean**, the engine with every slot empty (its fixed per-block cost);
-  - cases 1-30: each of the 10 effects **alone in slot 0** (wet 100 %, enabled) in three
+  - cases 1-33: each of the 11 effects **alone in slot 0** (wet 100 %, enabled) in three
     variants: `def` (default params), `worst` (params that do the most work per sample, see
     the table in `fxprof_core.c`), `auto` (default params, one parameter changed every block,
     like a moving fader: exercises `set_param` + the per-block coefficient update);
-  - cases 31-36: the **6 factory presets** exactly as the device loads them.
+  - cases 34-39: the **6 factory presets** exactly as the device loads them.
 - Per case: 1000 untimed blocks (effect init, smoothing and delay-time glide settle), then
   600 timed 64-frame blocks, each `engine_process()` call timed with the DWT cycle counter.
   Interrupts stay enabled (only the USB console and the 10 ms main loop run): `min` is the
@@ -30,7 +30,7 @@ Build (never flashes): `firmware/scripts/build_firmware.sh --app fxprof` (reprod
 - One console line per case, ~2.5 s apart (one round ~1.5 min), then the round repeats:
 
 ```
-FXPROF round=1 cases=37 blocks/case=600 warmup=1000 image=fxprof-1 | cal kernel (64 x 4 MAC): flash=NNN ram=NNN cycles (con_drop=0)
+FXPROF round=1 cases=40 blocks/case=600 warmup=1000 image=fxprof-1 | cal kernel (64 x 4 MAC): flash=NNN ram=NNN cycles (con_drop=0)
 FXPROF case=0 id=0 Clean var=clean avg=..  min=.. max=.. cyc/frame cpu%=.. decl=0 nan=0 blocks=600
 FXPROF case=10 id=4 Reverb var=def avg=..  min=.. max=.. cyc/frame cpu%=.. decl=240 nan=0 blocks=600
 FXPROF case=31 preset=1 "Dub Station" avg=.. min=.. max=.. cyc/frame cpu%=.. decl=695 rej=0 nan=0 blocks=600

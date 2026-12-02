@@ -11,7 +11,7 @@
  * Chosen from the code paths in dsp/effects (most work per sample), see
  * docs/BRINGUP_FXPROF.md. */
 static const float worst[NFX][FX_MAX_PARAMS] = {
-	/* Filter: drive on (tanh + divide per sample), max resonance, notch */
+	/* Low-pass: drive on (tanh + divide per sample), max resonance */
 	{-1.0f, 1.0f, 1.0f, 1.0f},
 	/* Chorus: every parameter at max (cost is nearly constant) */
 	{1.0f, 1.0f, 1.0f, 1.0f},
@@ -31,11 +31,13 @@ static const float worst[NFX][FX_MAX_PARAMS] = {
 	{0.0f, 1.0f, 0.0f, 0.0f},
 	/* Tape wobble: max wow, flutter, rate and noise */
 	{1.0f, 1.0f, 1.0f, 1.0f},
+	/* High-pass (appended last, id 11): same worst case as the low-pass */
+	{-1.0f, 1.0f, 1.0f, 1.0f},
 };
 
 /* Parameter swept every block by the "auto" variant (index fx_id - 1). */
 static const uint8_t auto_param[NFX] = {
-	0, /* Filter cutoff */
+	0, /* Low-pass cutoff */
 	0, /* Chorus rate */
 	0, /* Delay time (glide) */
 	1, /* Reverb size (length glide) */
@@ -45,6 +47,7 @@ static const uint8_t auto_param[NFX] = {
 	0, /* Tremolo rate */
 	0, /* Compressor threshold */
 	2, /* Tape wobble rate */
+	0, /* High-pass cutoff */
 };
 
 static fxprof_case_t mk(uint8_t kind, uint8_t fx, uint8_t preset)

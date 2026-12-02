@@ -17,7 +17,7 @@ Each message is `COBS(body) 0x00`. Body (all multi-byte integers **little-endian
 | n | payload (0..500 bytes) |
 | 2 | CRC-16/CCITT-FALSE over `ver..payload` (poly 0x1021, init 0xFFFF) |
 
-Max body 512 bytes (payload 500 + 5 bytes of overhead + COBS expansion is handled by the framer). The STATE message is ~383 bytes for 11 effects, which is why the limit is above 256. A frame that fails COBS or CRC is dropped silently; the host retries after 500 ms (max 3). Normalised values (`u16n`) are `round(x*65535)`, x in 0..1.
+Max body 512 bytes (payload 500 + 5 bytes of overhead + COBS expansion is handled by the framer). The STATE message is ~383 bytes for 11 effects (416 for 12), which is why the limit is above 256. A frame that fails COBS or CRC is dropped silently; the host retries after 500 ms (max 3). Normalised values (`u16n`) are `round(x*65535)`, x in 0..1.
 
 ## Host to device
 | type | name | payload | response |
@@ -72,7 +72,11 @@ The `fw` string is for display only. From 2026.11.25 it is date-based, `sp1fx-YY
 **0xA2 METERS** (only while subscribed): `in_peak u16, out_peak u16` (linear, 32768 = full scale, peak since the last report), `cpu_pct u8, cpu_peak_pct u8, mem_used u32, in_clips u32, out_clips u32, underruns u32, overruns u32, nan_events u32, ui_mode u8, edit_slot u8, flags u8` (bit0 = global bypass; added in firmware v1-rc3, 0 before: bit1 = USB power present, bit2 = battery charging, bit3 = overload guard forced bypass, bits 4-7 = slots 1-4 switched off by the overload guard), then (firmware v1-rc6+) `batt_pct u8` (battery 0..100 %, 255 unknown; calculated, uncalibrated). Hosts must accept METERS with or without the trailing `batt_pct`; companions older than rc6 reject it.
 
 ## Definitions (v1)
-- `fx_count` counts **None** (id 0), so it is 11 for the current effect set. Effect ids are the firmware enum: none, filter, chorus, delay, reverb, saturation, flanger, bitcrusher, tremolo, compressor, tape_wobble.
+- `fx_count` counts **None** (id 0), so it is 12 for the current effect set (11 before the filter split below). Effect ids are the firmware enum: none, low_pass, chorus, delay, reverb, saturation, flanger, bitcrusher, tremolo, compressor, tape_wobble, high_pass. New effects are always appended at the end, so an existing id never changes meaning.
+- **Filter split** (unreleased, after 2026.12.01; before it, id 1 was a single multimode "Filter" with a Type parameter Low-pass / High-pass / Band-pass / Notch). Id 1 is now **Low-pass** and the new id 11 is **High-pass**. Both have the same four parameters: Cutoff (Hz, log, 20..20000), Resonance (%), Drive (%), Output gain (dB, -12..0, a trim: it can only lower the level; default 0 dB). The old Type parameter is gone (parameter 3 of id 1 changed meaning from Type to Output gain); Band-pass and Notch no longer exist. Cutoff defaults: low-pass 900 Hz, high-pass 250 Hz.
+  - A STATE with `fx_count` 11 is the pre-split layout; one with 12 is the new layout. A host reads `fx_count` and GET_FX for each effect (no new `caps` bit: the host builds its table from the device).
+  - Stored settings (`store_decode`): a record whose own `fx_count` is below 12 is migrated: for every slot, the remembered Cutoff/Resonance/Drive of id 1 are copied to the new id 11, parameter 3 of both is set to its default (0 dB), and a slot whose active effect was Filter with Type High-pass becomes High-pass; Type Low-pass stays Low-pass; Band-pass and Notch become Low-pass (the sound changes, the slot is kept). Nothing else in the record changes. Rolling back to older firmware reads a 12-effect record with the id-11 data dropped and id 1 parameter 3 (a gain, 0 dB = 1.0) read as a Type (Notch), and a slot set to High-pass becomes None.
+  - Hosts: preset JSON uses `low_pass` / `high_pass`; a legacy `"filter"` entry is converted on import (see below). A host connected to firmware with 11 effects has no `low_pass`/`high_pass` keys and its presets that use them are rejected with "unknown effect" for that device; hosts and firmware are released together.
 - `order[position]` holds the **slot index** processed at that position (a permutation of 0..3).
 - Normalised-to-real mapping: `lin`: `min + n*(max-min)`; `log`: `min*(max/min)^n`; `step`: `min + floor(n*(max-min+1))`, capped at `max`.
 - Admission (what 0x90 codes 2 and 3 mean): the device checks the **CPU budget first**, then memory, summed over all four slots, with the replaced slot's own effect excluded. The companion may predict this, but the device decides.
@@ -95,13 +99,13 @@ The `fw` string is for display only. From 2026.11.25 it is date-based, `sp1fx-YY
   "inputGainDb": 0, "master": 0.75, "bpm": 120, "order": [0, 1, 2, 3], "globalBypass": false,
   "slots": [
     { "fx": "saturation", "bypass": false, "wet": 0.6, "params": [0.4, 0.7, 0.5, 0.5] },
-    { "fx": "filter", "bypass": false, "wet": 1.0, "params": [0.5, 0.4, 0.0, 0.0] },
+    { "fx": "low_pass", "bypass": false, "wet": 1.0, "params": [0.5, 0.4, 0.0, 1.0] },
     { "fx": "delay", "bypass": false, "wet": 0.4, "params": [0.6, 0.5, 0.4, 0.5] },
     { "fx": "reverb", "bypass": false, "wet": 0.3, "params": [0.5, 0.5, 0.5, 0.15] }
   ]
 }
 ```
-`fx` is one of `none, filter, chorus, delay, reverb, saturation, flanger, bitcrusher, tremolo, compressor, tape_wobble`. `params` are normalised 0..1 for the active effect. Importers must validate everything, reject unknown schema or version, clamp numbers, and ignore unknown keys.
+`fx` is one of `none, low_pass, chorus, delay, reverb, saturation, flanger, bitcrusher, tremolo, compressor, tape_wobble, high_pass` (the key is the effect name lower-cased with non-alphanumerics as `_`). `params` are normalised 0..1 for the active effect. Presets saved before the filter split use `"filter"` with Type as parameter 3: an importer that has `low_pass`/`high_pass` converts them (Type High-pass -> `high_pass`; Low-pass, Band-pass and Notch -> `low_pass`, the last two with a warning; parameter 3 becomes 1.0 = 0 dB). Factory preset files use the new keys only. Importers must validate everything, reject unknown schema or version, clamp numbers, and ignore unknown keys.
 
 ## Implementation notes (firmware/protocol, not normative)
 Added with the C device implementation. These record choices where v1 is silent; they do not change the spec above.

@@ -30,7 +30,7 @@ test('scale mapping: log is geometric, lin is linear', () => {
 });
 
 test('scale mapping: step params snap to integers and round trip through u16n', () => {
-  const type = fxTable[1].params[3];
+  const type = fxTable[8].params[2]; // Tremolo waveform: Sine, Triangle, Square, Ramp
   assert.equal(type.scale, 'step');
   for (let v = 0; v <= 3; v++) {
     const n = valueToNorm(type, v);
@@ -57,7 +57,10 @@ test('formatValue: real units', () => {
 
 test('fxKey and table normalisation', () => {
   assert.equal(fxKey('Tape wobble'), 'tape_wobble');
-  assert.equal(fxTable.length, 11);
+  assert.equal(fxTable.length, 12);
+  assert.deepEqual([fxTable[1].name, fxTable[11].name], ['Low-pass', 'High-pass']);
+  assert.equal(fxKey('High-pass'), 'high_pass');
+  assert.equal(fxKey('Low-pass'), 'low_pass');
   assert.equal(fxTable[0].name, 'None');
   assert.throws(() => normalizeFxTable([{ nope: 1 }]));
   assert.throws(() => normalizeFxTable('x'));
@@ -75,9 +78,9 @@ test('admission arithmetic', () => {
 });
 
 test('step parameters map exactly like the firmware (floor of n*count, bucket-centred inverse)', () => {
-  const type = fxTable[1].params[3]; // Filter "Type": 4 steps, Low-pass..Notch
+  const type = fxTable[8].params[2]; // Tremolo "Waveform": 4 steps
   assert.equal(type.scale, 'step');
   assert.deepEqual([0, 0.24, 0.25, 0.49, 0.5, 0.74, 0.75, 1].map((n) => normToValue(type, n)), [0, 0, 1, 1, 2, 2, 3, 3]);
   for (let v = type.min; v <= type.max; v++) assert.equal(normToValue(type, valueToNorm(type, v)), v);
-  assert.equal(stepLabels(type)[normToValue(type, 0.5)], 'Band-pass');
+  assert.equal(stepLabels(type)[normToValue(type, 0.5)], 'Square');
 });

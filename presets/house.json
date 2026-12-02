@@ -14,14 +14,14 @@
   "globalBypass": false,
   "slots": [
     {
-      "fx": "filter",
+      "fx": "low_pass",
       "bypass": false,
       "wet": 1.0,
       "params": [
         0.8674,
         0.3,
         0,
-        0.125
+        1.0
       ]
     },
     {

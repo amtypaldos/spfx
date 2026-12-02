@@ -152,7 +152,7 @@ static double tone_gain_db(inst_t *i, float hz)
 
 static void test_filter_response(void)
 {
-	inst_t lp = make(FX_FILTER);
+	inst_t lp = make(FX_LOWPASS);
 	setp(&lp, 0, 1000.0f); setp(&lp, 1, 0.0f); setp(&lp, 2, 0.0f); setp(&lp, 3, 0.0f);
 	/* let cutoff glide settle */
 	{ static float z[24000], zz[24000]; run(&lp, z, zz, 24000); }
@@ -161,16 +161,86 @@ static void test_filter_response(void)
 	CHECK(tone_gain_db(&lp, 8000.0f) < -30.0);
 	destroy(&lp);
 
-	inst_t hp = make(FX_FILTER);
-	setp(&hp, 0, 1000.0f); setp(&hp, 1, 0.0f); setp(&hp, 2, 0.0f); setp(&hp, 3, 1.0f);
+	inst_t hp = make(FX_HIGHPASS);
+	setp(&hp, 0, 1000.0f); setp(&hp, 1, 0.0f); setp(&hp, 2, 0.0f); setp(&hp, 3, 0.0f);
 	{ static float z[24000], zz[24000]; run(&hp, z, zz, 24000); }
 	CHECK(tone_gain_db(&hp, 100.0f) < -30.0);
 	CHECK_NEAR(tone_gain_db(&hp, 8000.0f), 0.0, 1.0);
 	destroy(&hp);
 
 	/* cutoff parameter is logarithmic: mid position is the geometric mean (~632 Hz) */
-	const fx_param_desc *q = &fx_get(FX_FILTER)->params[0];
+	const fx_param_desc *q = &fx_get(FX_LOWPASS)->params[0];
 	CHECK_NEAR(fx_param_map(q, 0.5f), sqrt(20.0 * 20000.0), 1.0);
+}
+
+/* Filter split: dedicated Low-pass and High-pass effects (ids 1 and 11) */
+static void test_lowpass_highpass_split(void)
+{
+	CHECK(fx_get(FX_LOWPASS)->id == FX_LOWPASS && strcmp(fx_get(FX_LOWPASS)->name, "Low-pass") == 0);
+	CHECK(fx_get(FX_HIGHPASS)->id == FX_HIGHPASS && strcmp(fx_get(FX_HIGHPASS)->name, "High-pass") == 0);
+	CHECK(FX_LOWPASS == 1 && FX_HIGHPASS == FX_COUNT - 1); /* appended: existing ids never move */
+	/* same four parameters on both; the old Type is gone; the gain is a trim that cannot add level */
+	for (int k = 0; k < 2; k++) {
+		const fx_desc *d = fx_get(k ? FX_HIGHPASS : FX_LOWPASS);
+		CHECK(d->nparams == 4 && d->cpu_cycles == 130 && d->mem_bytes == 0 && d->tail_ms == 0 && d->mix_mode == FX_MIX_CROSSFADE);
+		CHECK(strcmp(d->params[0].name, "Cutoff") == 0 && strcmp(d->params[1].name, "Resonance") == 0);
+		CHECK(strcmp(d->params[2].name, "Drive") == 0 && strcmp(d->params[3].name, "Output gain") == 0);
+		CHECK(d->params[3].min == -12.0f && d->params[3].max == 0.0f && d->params[3].def == 0.0f && d->params[3].scale == FX_SCALE_LIN);
+		CHECK(fx_param_default_norm(d, 3) == 1.0f);
+	}
+	CHECK(fx_get(FX_LOWPASS)->params[0].def == 900.0f && fx_get(FX_HIGHPASS)->params[0].def == 250.0f);
+	CHECK(fx_get(FX_LOWPASS)->state_bytes == fx_get(FX_HIGHPASS)->state_bytes); /* one shared core */
+
+	/* response at the descriptor defaults: low-pass passes lows and cuts highs, high-pass the reverse */
+	{
+		inst_t lp = make(FX_LOWPASS), hp = make(FX_HIGHPASS);
+		static float z[24000], zz[24000];
+		run(&lp, z, zz, 24000); run(&hp, z, zz, 24000);
+		double lp_lo = tone_gain_db(&lp, 100.0f), lp_hi = tone_gain_db(&lp, 8000.0f);
+		double hp_lo = tone_gain_db(&hp, 40.0f), hp_hi = tone_gain_db(&hp, 4000.0f);
+		CHECK_MSG(lp_lo > -1.5 && lp_hi < -25.0, "low-pass default: 100 Hz %g dB, 8 kHz %g dB", lp_lo, lp_hi);
+		CHECK_MSG(hp_hi > -1.5 && hp_lo < -25.0, "high-pass default: 40 Hz %g dB, 4 kHz %g dB", hp_lo, hp_hi);
+		destroy(&lp); destroy(&hp);
+	}
+	/* resonance: a peak at the cutoff for both, and stable at 100 % with a loud noise input (no NaN, bounded) */
+	for (int k = 0; k < 2; k++) {
+		int id = k ? FX_HIGHPASS : FX_LOWPASS;
+		inst_t f = make(id);
+		setp(&f, 0, 1000.0f); setp(&f, 1, 0.0f); setp(&f, 2, 0.0f);
+		static float z[24000], zz[24000];
+		run(&f, z, zz, 24000);
+		double flat = tone_gain_db(&f, 1000.0f);
+		setp(&f, 1, 100.0f);
+		run(&f, z, zz, 24000);
+		double res = tone_gain_db(&f, 1000.0f);
+		CHECK_MSG(res > flat + 10.0, "%s: resonance peak %g dB over %g dB", fx_get(id)->name, res, flat);
+		setp(&f, 2, 100.0f);
+		static float l[96000], r[96000];
+		for (int n = 0; n < 96000; n++) { l[n] = noise(); r[n] = noise(); }
+		run(&f, l, r, 96000);
+		int bad = 0; float mx = 0.0f;
+		for (int n = 0; n < 96000; n++) { if (!isfinite(l[n]) || !isfinite(r[n])) bad++; mx = fmaxf(mx, fmaxf(fabsf(l[n]), fabsf(r[n]))); }
+		CHECK_MSG(bad == 0 && mx < 50.0f, "%s resonance 100 %% drive 100 %%: %d bad samples, peak %g", fx_get(id)->name, bad, mx);
+		destroy(&f);
+	}
+	/* output gain: -6 dB halves the level, 0 dB is unity, and it never exceeds unity */
+	for (int k = 0; k < 2; k++) {
+		int id = k ? FX_HIGHPASS : FX_LOWPASS;
+		inst_t f = make(id);
+		setp(&f, 0, 1000.0f); setp(&f, 1, 0.0f); setp(&f, 2, 0.0f);
+		float tone_hz = k ? 8000.0f : 100.0f; /* in the pass band */
+		static float z[24000], zz[24000];
+		run(&f, z, zz, 24000);
+		double g0 = tone_gain_db(&f, tone_hz);
+		setp(&f, 3, -6.0f);
+		run(&f, z, zz, 24000);
+		double g6 = tone_gain_db(&f, tone_hz);
+		CHECK_NEAR(g6 - g0, -6.0, 0.2);
+		setp(&f, 3, 99.0f);                    /* out of range clamps to the 0 dB top */
+		run(&f, z, zz, 24000);
+		CHECK_NEAR(tone_gain_db(&f, tone_hz) - g0, 0.0, 0.2);
+		destroy(&f);
+	}
 }
 
 static void test_delay_time_and_feedback(void)
@@ -366,6 +436,7 @@ int main(void)
 	RUN(test_param_sweep_stability);
 	RUN(test_stereo_isolation);
 	RUN(test_filter_response);
+	RUN(test_lowpass_highpass_split);
 	RUN(test_delay_time_and_feedback);
 	RUN(test_feedback_saturation);
 	RUN(test_reverb_tail);
