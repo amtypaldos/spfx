@@ -36,6 +36,7 @@ typedef enum {
 	GE_CHAN_DOWN,     /* arg = slot: a channel button went down (for UI) */
 	GE_CHAN_UP,       /* arg = slot */
 	GE_CYCLE_PRESET,  /* arg = +1/-1: FN + rocker (repeats while held) */
+	GE_DAC_MODE,      /* PLAY held alone GESTURE_PLAY_HOLD_MS: enter / leave DAC mode */
 	GE_OUT_LEVEL      /* VOL+ and VOL- held together GESTURE_VOL_BOTH_MS: next headphone-jack level */
 } gesture_type;
 
@@ -57,6 +58,10 @@ typedef struct {
 /* VOL+ and VOL- held together this long = next output level (owner request, 2026.11.25.2).
  * While both are down the volume does not repeat; one event per hold. */
 #define GESTURE_VOL_BOTH_MS 3000u
+/* PLAY held alone this long = enter / leave DAC mode (owner request). Any other button during
+ * the hold cancels it. From GESTURE_TAP_MAX_MS the track LEDs fill, one more per step. */
+#define GESTURE_PLAY_HOLD_MS 3000u
+#define GESTURE_PLAY_STEP_MS 600u
 #define GESTURE_MAX_EVENTS 8
 
 typedef struct {

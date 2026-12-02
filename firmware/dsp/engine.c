@@ -24,6 +24,7 @@ void engine_config_default(engine_config_t *c)
 	c->fx_id[2] = FX_DELAY;
 	c->fx_id[3] = FX_REVERB;
 	c->master = 0.75f;
+	for (int b = 0; b < EQ_BANDS; b++) c->eq[b] = 0.5f;
 }
 
 static int fix_unit(float *x, float def)
@@ -56,6 +57,9 @@ int engine_config_sanitize(engine_config_t *c)
 	if (c->global_bypass > 1) { c->global_bypass = 0; fixes++; }
 	if (!(c->in_gain_db >= -12.0f && c->in_gain_db <= 12.0f)) { c->in_gain_db = 0.0f; fixes++; }
 	fixes += fix_unit(&c->master, 0.75f);
+	if (c->dac_mode > 1) { c->dac_mode = 0; fixes++; }
+	if (c->dac_flat > 1) { c->dac_flat = 0; fixes++; }
+	for (int b = 0; b < EQ_BANDS; b++) fixes += fix_unit(&c->eq[b], 0.5f);
 	return fixes;
 }
 
@@ -87,6 +91,7 @@ void engine_init(engine_t *e, void *pool, uint32_t pool_bytes, float sr, uint32_
 	e->k_master = fx_coef(0.020f, sr);
 	e->k_duck = fx_coef(0.004f, sr);
 	e->duck_cur = 1.0f;
+	eq_init(&e->eq, sr);
 	e->ingain_cur = 1.0f;
 	e->master_cur = 0.0f; /* fade up from silence on start */
 	e->ig_db_cached = -1000.0f; /* never a valid setting: forces the first computation */
@@ -198,6 +203,10 @@ int engine_post_config(engine_t *e, const engine_config_t *c)
 {
 	engine_config_t tmp = *c;
 	engine_config_sanitize(&tmp);
+	/* DAC mode and its EQ survive config applies (presets, companion) */
+	tmp.dac_mode = e->cfg.dac_mode;
+	tmp.dac_flat = e->cfg.dac_flat;
+	memcpy(tmp.eq, e->cfg.eq, sizeof tmp.eq);
 	HOOK(e, ENGINE_HOOK_APPLY_SANITIZED);
 
 	/* 1. admission exactly as assigning slot 0..3 in turn into an empty engine:
@@ -286,6 +295,26 @@ void engine_set_duck(engine_t *e, int on) { e->duck = on ? 1 : 0; }
 void engine_set_global_bypass(engine_t *e, int on)
 {
 	e->cfg.global_bypass = on ? 1 : 0;
+	post(e);
+}
+
+void engine_set_dac(engine_t *e, int on)
+{
+	e->cfg.dac_mode = on ? 1 : 0;
+	e->cfg.dac_flat = 0;
+	post(e);
+}
+
+void engine_set_dac_flat(engine_t *e, int flat)
+{
+	e->cfg.dac_flat = flat ? 1 : 0;
+	post(e);
+}
+
+void engine_set_eq(engine_t *e, int band, float norm)
+{
+	if (band < 0 || band >= EQ_BANDS || !(norm == norm)) return;
+	e->cfg.eq[band] = fx_clamp(norm, 0.0f, 1.0f);
 	post(e);
 }
 
@@ -630,7 +659,8 @@ static void process_chunk(engine_t *e, float *L, float *R, int n)
 
 		int shed = e->shed[s];
 		int silent = e->run.wet[s] < WET_SILENT;
-		int enabled = !e->run.bypass[s] && !e->run.global_bypass && !e->forced_bypass && shed != 2 && !silent;
+		const int all_off = e->run.global_bypass || e->run.dac_mode;
+		int enabled = !e->run.bypass[s] && !all_off && !e->forced_bypass && shed != 2 && !silent;
 		int send = d->mix_mode == FX_MIX_SEND;
 		uint32_t tail_len = (uint32_t)(((d->tail_ms > 60u ? d->tail_ms : 60u) * e->sr) / 1000.0f);
 
@@ -649,7 +679,7 @@ static void process_chunk(engine_t *e, float *L, float *R, int n)
 		e->active[s] = 1;
 		push_params(e, s, d);
 
-		float mix_t = (e->run.global_bypass || silent) ? 0.0f : (send ? e->run.wet[s] : (enabled ? e->run.wet[s] : 0.0f));
+		float mix_t = (all_off || silent) ? 0.0f : (send ? e->run.wet[s] : (enabled ? e->run.wet[s] : 0.0f));
 		float in_t = (send ? (enabled ? 1.0f : 0.0f) : 1.0f);
 		float mc = e->mix_cur[s], ic = e->in_cur[s];
 
@@ -847,6 +877,12 @@ void engine_process(engine_t *e, const float *in_l, const float *in_r, float *ou
 
 		process_chunk(e, L, R, m);
 
+		/* DAC mode EQ; leaving the mode ramps it back to flat first */
+		eq_set_target(&e->eq, e->run.eq, e->run.dac_mode && !e->run.dac_flat);
+		if (!eq_is_flat(&e->eq)) eq_process(&e->eq, L, R, m);
+		/* DAC mode with nothing to shape: no soft limiter, the signal only meets the gains */
+		const int clean = e->run.dac_mode && eq_is_flat(&e->eq) && e->ingain_cur <= 1.0f;
+
 		float mg_t = master_target(e);
 		float mg = e->master_cur;
 		float dk = e->duck_cur, dk_t = e->duck ? 0.0f : 1.0f;
@@ -871,7 +907,7 @@ void engine_process(engine_t *e, const float *in_l, const float *in_r, float *ou
 				ol[i] = a;
 				orr[i] = b;
 			}
-			if (opk_bits < 0x3F4CCCCDu) { /* bits of 0.8f: every |sample| below it */
+			if (clean || opk_bits < 0x3F4CCCCDu) { /* bits of 0.8f: every |sample| below it */
 				memcpy(&opk, &opk_bits, 4);
 			} else {
 				for (int i = 0; i < m; i++) {
@@ -893,8 +929,8 @@ void engine_process(engine_t *e, const float *in_l, const float *in_r, float *ou
 				float p = pa > pb ? pa : pb;
 				if (p > opk) opk = p;
 				if (p > 1.0f) oclips++;
-				ol[i] = soft_limit(a);
-				orr[i] = soft_limit(b);
+				ol[i] = clean ? a : soft_limit(a);
+				orr[i] = clean ? b : soft_limit(b);
 			}
 			if (fabsf(mg_t - mg) < SNAP) mg = mg_t;
 			if (fabsf(dk_t - dk) < SNAP) dk = dk_t;

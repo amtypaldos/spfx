@@ -1,5 +1,17 @@
 # SP-1 FX v1: integrated firmware bring-up (2026.11.25.2 newest)
 
+## DAC mode (branch `dac-mode`) -- NOT RUN ON HARDWARE
+
+Hold PLAY alone for 3 s: the track LEDs fill T1 to T4 (0.6, 1.2, 1.8, 2.4 s), all eight LEDs flash, the output fades
+out and back. Effects are off; faders 1-4 are a low shelf at 80 Hz, peaks at 350 Hz and 3 kHz and a high shelf at
+10 kHz, +/-9 dB, flat within 4 % of the middle. A boost lowers the whole signal by the largest boost (headroom).
+Tap PLAY: EQ off / on (one LED walks across the track LEDs while off). Effect buttons, edit mode and presets do
+nothing; VOL, the jack-level hold and FN power-off work. The EQ values are saved, the mode is not.
+
+Test at low volume: 1. tap PLAY still toggles bypass; release the hold early: nothing changes. 2. enter and leave
+while music plays: no loud jump or bang. 3. each fader: boost and cut audible where expected, no distortion on loud
+material. 4. leave, save, power cycle: starts normal; enter again: the EQ is back. 5. console `d`: note the load.
+
 ## 2026.11.25.2 = 2026.11.25 + jack level from VOL+/VOL- -- NOT RUN ON HARDWARE
 
 | | |

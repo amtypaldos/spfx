@@ -14,6 +14,7 @@ get_filename_component(SP1FX_FW ${CMAKE_CURRENT_LIST_DIR}/../.. ABSOLUTE)
 # Same explicit DSP source list and flags as the usbaudio images (../zephyr_usbaudio/sources.cmake).
 set(SP1FX_DSP_SRC
   ${SP1FX_FW}/dsp/engine.c
+  ${SP1FX_FW}/dsp/eq.c
   ${SP1FX_FW}/dsp/registry.c
   ${SP1FX_FW}/dsp/effects/bitcrusher.c
   ${SP1FX_FW}/dsp/effects/compressor.c

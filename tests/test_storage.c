@@ -521,6 +521,27 @@ static void test_debounce(void)
 	CHECK(writes == 1);
 }
 
+/* the DAC-mode EQ rides in the journal extension after out_mode; the mode itself is not saved,
+ * and records without those bytes load flat */
+static void test_eq_extension(void)
+{
+	blank();
+	store_t s; store_data_t d = sample(1), out;
+	store_init(&s, ops());
+	d.out_mode = 2;
+	d.cfg.eq[0] = 1.0f; d.cfg.eq[1] = 0.0f; d.cfg.eq[2] = 0.75f;
+	d.cfg.dac_mode = 1;
+	CHECK(store_save(&s, &d) == 0);
+	{ store_t r; store_init(&r, ops()); CHECK(store_load(&r, &out) == 0 && out.out_mode == 2);
+	  CHECK(out.cfg.eq[0] == 1.0f && out.cfg.eq[1] == 0.0f && out.cfg.eq[2] == 0.75f && out.cfg.eq[3] == 0.5f);
+	  CHECK(out.cfg.dac_mode == 0); }
+	uint8_t pl[STORE_RECORD_BYTES];
+	uint16_t n = store_encode(&d, pl, sizeof pl);
+	CHECK(n + STORE_EXT_BYTES < STORE_RECORD_BYTES - 16);
+	store_data_t back;
+	CHECK(store_decode(pl, n, STORE_LAYOUT_VERSION, &back) == 0 && back.cfg.eq[0] == 0.5f);
+}
+
 int main(void)
 {
 	RUN(test_crc32_vector);
@@ -532,6 +553,7 @@ int main(void)
 	RUN(test_power_loss_during_erase);
 	RUN(test_spare_pre_erase);
 	RUN(test_out_mode_extension);
+	RUN(test_eq_extension);
 	RUN(test_filter_split_migration);
 	RUN(test_fx_count_odd_records);
 	RUN(test_save_job_steps);

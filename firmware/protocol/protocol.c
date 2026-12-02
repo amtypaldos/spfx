@@ -356,6 +356,9 @@ static void handle(proto_t *p, const proto_frame_t *f)
 		store_data_t d;
 		store_data_default(&d);
 		int rej = engine_apply_config(e, &d.cfg);
+		/* DAC mode and its EQ survive config applies, so reset them explicitly */
+		engine_set_dac(e, 0);
+		for (int b = 0; b < EQ_BANDS; b++) engine_set_eq(e, b, d.cfg.eq[b]);
 		p->bpm = d.bpm;
 		p->sync_on = d.sync_on;
 		p->out_mode = 0; /* factory reset: headphones */

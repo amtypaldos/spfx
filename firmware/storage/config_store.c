@@ -144,6 +144,10 @@ static int read_record(store_t *s, int page, int slot, uint32_t *seq_out, store_
 		const uint32_t fxn = rec[HDR_BYTES + 14]; /* the record's own fx_count */
 		const uint32_t base = 15u + 6u + 8u + (uint32_t)ENGINE_SLOTS * fxn * FX_MAX_PARAMS * 2u;
 		data->out_mode = (len > base && rec[HDR_BYTES + base] <= 2) ? rec[HDR_BYTES + base] : 0;
+		/* then the four DAC-mode EQ faders (0..200, 100 = flat); older records: flat */
+		for (uint32_t b = 0; b < EQ_BANDS; b++)
+			if (len >= base + 1u + EQ_BANDS && rec[HDR_BYTES + base + 1u + b] <= 200)
+				data->cfg.eq[b] = (float)rec[HDR_BYTES + base + 1u + b] / 200.0f;
 	}
 	if (seq_out) *seq_out = seq;
 	return 1;
@@ -206,6 +210,17 @@ int store_load(store_t *s, store_data_t *out)
 	return -1;
 }
 
+uint16_t store_extension(const store_data_t *d, uint8_t *p)
+{
+	p[0] = d->out_mode <= 2 ? d->out_mode : 0;
+	for (int b = 0; b < EQ_BANDS; b++) {
+		float v = d->cfg.eq[b];
+		if (!(v >= 0.0f && v <= 1.0f)) v = 0.5f;
+		p[1 + b] = (uint8_t)lrintf(v * 200.0f);
+	}
+	return STORE_EXT_BYTES;
+}
+
 int store_job_begin(store_t *s, const store_data_t *d, store_job_t *j)
 {
 	j->active = 0;
@@ -217,7 +232,7 @@ int store_job_begin(store_t *s, const store_data_t *d, store_job_t *j)
 	uint16_t len = store_encode(d, payload, sizeof payload);
 	if (!len || len >= sizeof payload) return -2;
 	/* extension bytes after the v1 payload (older firmware ignores them, see read_record) */
-	payload[len++] = d->out_mode <= 2 ? d->out_mode : 0;
+	len = (uint16_t)(len + store_extension(d, payload + len));
 
 	int page = s->active_page, slot = s->next_slot;
 	if (page < 0) {

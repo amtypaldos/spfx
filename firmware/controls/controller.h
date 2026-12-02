@@ -54,6 +54,11 @@ typedef struct {
 	int last_master_step;
 	uint32_t vol_until;  /* VOL+/VOL- pressed: show the volume bar on the PLAY-side LEDs until then */
 
+	/* DAC mode switch: the output fades out, the mode changes, it fades back in */
+	int dac_pending;       /* 1 while that fade-out runs */
+	uint32_t dac_apply_at, dac_flash_t0;
+	int dac_flash_on;      /* the all-LED confirmation flash is running (from dac_flash_t0) */
+
 	int power_off_request;
 	int out_level_request; /* VOL+ and VOL- held: the app switches the level, clears this and calls
 	                        * controller_show_out_level (or sets err_until to refuse) */
@@ -102,6 +107,8 @@ void controller_show_out_level(controller_t *c, uint32_t now_ms, int mode);
 /* Pop the oldest device-originated event; returns 0 if none. */
 int controller_pop_event(controller_t *c, ctl_event_t *out);
 void controller_leds(const controller_t *c, uint32_t now_ms, led_frame_t *out);
+/* 0..4: track LEDs lit (left to right) while PLAY is held alone toward the DAC mode switch. */
+int controller_playhold_count(const controller_t *c, uint32_t now_ms);
 /* 0..8: LEDs lit by the power-off fill while FN is held alone: one more every 0.5 s, the four
  * PLAY-side LEDs first, then T1..T4 (the 8th at 4.0 s = power off). 0 = not counting. */
 int controller_poweroff_countdown(const controller_t *c, uint32_t now_ms);

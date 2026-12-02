@@ -5,6 +5,7 @@
 static float fx_value(const controller_t *c, int fader)
 {
 	const engine_config_t *cfg = &c->eng->cfg;
+	if (cfg->dac_mode) return cfg->eq[fader];
 	if (c->mode == UI_EDIT) {
 		int id = cfg->fx_id[c->edit_slot];
 		const fx_desc *d = fx_get(id);
@@ -84,7 +85,27 @@ static int step_effect(int idx, int dir)
 static void handle(controller_t *c, const gesture_event_t *ev, uint32_t now)
 {
 	engine_t *e = c->eng;
+	if (e->cfg.dac_mode || c->dac_pending) {
+		/* DAC mode: the effect controls do nothing; VOL, jack level, power off and PLAY work */
+		switch (ev->type) {
+		case GE_GLOBAL_BYPASS:
+			if (e->cfg.dac_mode) engine_set_dac_flat(e, !e->cfg.dac_flat);
+			return;
+		case GE_VOL: case GE_POWER_OFF: case GE_OUT_LEVEL: case GE_DAC_MODE:
+			break;
+		default:
+			return;
+		}
+	}
 	switch (ev->type) {
+	case GE_DAC_MODE:
+		if (c->dac_pending || c->preset_pending >= 0) break;
+		c->dac_pending = 1;
+		c->dac_apply_at = now + PRESET_FADE_MS;
+		c->dac_flash_on = 1;
+		c->dac_flash_t0 = now;
+		engine_set_duck(e, 1);
+		break;
 	case GE_CHAN_DOWN:
 		c->held_slot = ev->arg;
 		c->held_since = now;
@@ -185,6 +206,17 @@ void controller_tick(controller_t *c, uint32_t now, uint16_t buttons, const floa
 		}
 		engine_set_duck(c->eng, 0);
 	}
+	if (c->dac_pending && (int32_t)(now - c->dac_apply_at) >= 0) {
+		c->dac_pending = 0;
+		engine_set_dac(c->eng, !c->eng->cfg.dac_mode);
+		c->mode = UI_PERFORM;
+		c->held_slot = -1;
+		c->selecting = 0;
+		rearm(c);
+		changed(c, now);
+		engine_set_duck(c->eng, 0);
+	}
+	if (c->dac_flash_on && now - c->dac_flash_t0 >= PRESET_FLASH_MS) c->dac_flash_on = 0;
 	uint16_t stable = debounce_update(&c->deb, buttons);
 	gesture_event_t ev[GESTURE_MAX_EVENTS];
 	int n = gesture_update(&c->gest, stable, now, ev);
@@ -193,7 +225,10 @@ void controller_tick(controller_t *c, uint32_t now, uint16_t buttons, const floa
 	for (int i = 0; i < 4; i++) {
 		float v;
 		if (!takeover_update(&c->to[i], fader[i], &v)) continue;
-		if (c->mode == UI_EDIT) {
+		if (c->eng->cfg.dac_mode) {
+			if (v == c->eng->cfg.eq[i]) continue;
+			engine_set_eq(c->eng, i, v);
+		} else if (c->mode == UI_EDIT) {
 			int id = c->eng->cfg.fx_id[c->edit_slot];
 			const fx_desc *d = fx_get(id);
 			if (!d || i >= d->nparams) continue;
@@ -236,10 +271,36 @@ static uint8_t level_led(float level, int need, uint32_t now)
 	return ph < 100u ? 0 : clamp8(base < 110.0f ? 110.0f : base);
 }
 
+/* output level on the four PLAY-side LEDs (not over the refused pattern) */
+static void out_meter(const controller_t *c, uint32_t now, uint8_t play[4])
+{
+	if (now < c->err_until) return;
+	const float pk = c->eng->diag.out_peak;
+	static const float th[4] = {0.004f, 0.03f, 0.125f, 0.5f};
+	for (int i = 0; i < 4; i++) play[3 - i] = pk > th[i] ? 120 : 0; /* quietest threshold = bottom LED */
+	if (pk > 0.98f) for (int i = 0; i < 4; i++) play[i] = 255;
+}
+
 static void leds_base(const controller_t *c, uint32_t now, led_frame_t *o)
 {
 	const engine_config_t *cfg = &c->eng->cfg;
 	memset(o, 0, sizeof *o);
+
+	/* ---- DAC mode: track LEDs = the four EQ faders, PLAY side = output meter ---- */
+	if (cfg->dac_mode) {
+		if (now < c->err_until) {
+			int ph = (int)((now / 80u) & 1u);
+			for (int i = 0; i < 4; i++) o->play[i] = ((i & 1) == ph) ? 255 : 0;
+		}
+		if (cfg->dac_flat) {
+			o->track[(now / 250u) % 4u] = 150; /* EQ off: the global-bypass walking LED */
+		} else {
+			for (int i = 0; i < 4; i++)
+				o->track[i] = level_led(cfg->eq[i], c->to[i].picked ? 0 : c->to[i].need, now);
+		}
+		out_meter(c, now, o->play);
+		return;
+	}
 
 	/* ---- effect selection: a channel is held (long enough, or rocker used) ---- */
 	int showing_select = c->held_slot >= 0 && (c->selecting || now - c->held_since > 250u);
@@ -311,13 +372,7 @@ static void leds_base(const controller_t *c, uint32_t now, led_frame_t *o)
 		}
 		return;
 	}
-	/* output level on the four PLAY-side LEDs */
-	if (now >= c->err_until) {
-		float pk = c->eng->diag.out_peak;
-		static const float th[4] = {0.004f, 0.03f, 0.125f, 0.5f};
-		for (int i = 0; i < 4; i++) o->play[3 - i] = pk > th[i] ? 120 : 0; /* quietest threshold = bottom LED */
-		if (pk > 0.98f) for (int i = 0; i < 4; i++) o->play[i] = 255;
-	}
+	out_meter(c, now, o->play);
 }
 
 /* Volume bar on the four PLAY-side LEDs: each LED is a quarter of the master range (fully lit,
@@ -372,6 +427,16 @@ void controller_fill_leds(int n, led_frame_t *o)
 	for (int i = 0; i < 4; i++) o->track[i] = i + 4 < n ? 255 : 0;
 }
 
+int controller_playhold_count(const controller_t *c, uint32_t now)
+{
+	const gesture_t *g = &c->gest;
+	if (!g->play_down || g->play_consumed) return 0;
+	const uint32_t held = now - g->play_t;
+	if (held < GESTURE_PLAY_STEP_MS) return 0; /* still a tap */
+	const uint32_t n = held / GESTURE_PLAY_STEP_MS;
+	return n > 4u ? 4 : (int)n;
+}
+
 void controller_leds(const controller_t *c, uint32_t now, led_frame_t *o)
 {
 	leds_base(c, now, o);
@@ -382,6 +447,15 @@ void controller_leds(const controller_t *c, uint32_t now, led_frame_t *o)
 		controller_fill_leds(cd, o);
 		return;
 	}
+	/* DAC mode switched: all eight LEDs flash together */
+	if (c->dac_flash_on && now - c->dac_flash_t0 < PRESET_FLASH_MS) {
+		const uint8_t v = (((now - c->dac_flash_t0) / PRESET_FLASH_HALF_MS) & 1u) ? 0 : 255;
+		for (int i = 0; i < 4; i++) o->track[i] = o->play[i] = v;
+		return;
+	}
+	const int ph = controller_playhold_count(c, now);
+	if (ph > 0)
+		for (int i = 0; i < 4; i++) o->track[i] = i < ph ? 255 : 0; /* left to right */
 	int showing_select = c->held_slot >= 0 && (c->selecting || now - c->held_since > 250u) && c->mode == UI_PERFORM;
 	if (c->vol_until != 0u && (int32_t)(c->vol_until - now) > 0 && !showing_select && now >= c->err_until)
 		vol_bar(c->eng->cfg.master, now, o->play);

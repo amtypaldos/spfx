@@ -1063,11 +1063,11 @@ static void cur_data(store_data_t *d)
 static int save_same(store_data_t *d, uint8_t *enc, uint16_t *n)
 {
 	cur_data(d);
-	*n = store_encode(d, enc, STORE_RECORD_BYTES - 1u);
+	*n = store_encode(d, enc, STORE_RECORD_BYTES - STORE_EXT_BYTES);
 	if (*n == 0u) {
 		return 0;
 	}
-	enc[(*n)++] = d->out_mode;   /* the journal extension counts too */
+	*n = (uint16_t)(*n + store_extension(d, enc + *n));   /* the journal extension counts too */
 	return *n == st_last_len && memcmp(enc, st_last_rec, *n) == 0;
 }
 
@@ -2101,10 +2101,14 @@ int main(void)
 		     boot_d.out_mode : OUT_MODE_HP;   /* rc5 default: always Headphones at start */
 	boot_d.out_mode = g_out_mode;
 	/* the loaded state counts as saved: no write at boot unless something really changes */
-	st_last_len = store_encode(&boot_d, st_last_rec, sizeof(st_last_rec));
+	st_last_len = store_encode(&boot_d, st_last_rec, sizeof(st_last_rec) - STORE_EXT_BYTES);
+	st_last_len = (uint16_t)(st_last_len + store_extension(&boot_d, st_last_rec + st_last_len));
 	saveev_init(&sev, k_uptime_get_32());   /* nothing to save at boot */
 	feed_wdt();
 	const int boot_rejected = engine_apply_config(&eng, &boot_d.cfg);
+	for (int b = 0; b < EQ_BANDS; b++) {
+		engine_set_eq(&eng, b, boot_d.cfg.eq[b]);   /* saved DAC-mode EQ; the mode starts off */
+	}
 
 	save_sched_init(&ssched);
 
@@ -2218,6 +2222,7 @@ int main(void)
 	bool stable_marked = false;
 	uint32_t ev_preset = ui.preset_flash_until;
 	uint8_t ev_mode = (uint8_t)ui.mode;
+	uint8_t ev_dac = 0;
 	uint8_t ev_fx[4] = { eng.cfg.fx_id[0], eng.cfg.fx_id[1], eng.cfg.fx_id[2], eng.cfg.fx_id[3] };
 	struct shadow sh;
 
@@ -2356,7 +2361,10 @@ int main(void)
 		 * (host-side changes are classified in proto_host_change) ---- */
 		if (ui.change_seq != seen_change || (uint8_t)ui.mode != ev_mode) {
 			bool event = ui.preset_flash_until != ev_preset ||
-				     (ev_mode == UI_EDIT && ui.mode == UI_PERFORM);
+				     (ev_mode == UI_EDIT && ui.mode == UI_PERFORM) ||
+				     (ev_dac && !eng.cfg.dac_mode);   /* leaving DAC mode saves the EQ */
+
+			ev_dac = eng.cfg.dac_mode;
 
 			for (int s2 = 0; s2 < 4; s2++) {
 				event |= eng.cfg.fx_id[s2] != ev_fx[s2];

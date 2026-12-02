@@ -196,6 +196,12 @@ int gesture_update(gesture_t *g, uint16_t mask, uint32_t now, gesture_event_t *e
 		g->vol_both_sent = 1;
 		emit(ev, &n, GE_OUT_LEVEL, 0, 0);
 	}
+	/* any other button while PLAY is down makes it a combination: no tap, no hold */
+	if (g->play_down && (mask & (uint16_t)~BTN_BIT(BTN_PLAY))) g->play_consumed = 1;
+	if (g->play_down && !g->play_consumed && (now - g->play_t) >= GESTURE_PLAY_HOLD_MS) {
+		g->play_consumed = 1;
+		emit(ev, &n, GE_DAC_MODE, 0, 0);
+	}
 	if (g->fn_down && !g->fn_consumed && !g->fn_long_sent && (now - g->fn_t) >= GESTURE_FN_LONG_MS) {
 		g->fn_long_sent = 1;
 		emit(ev, &n, GE_POWER_OFF, 0, 0);

@@ -7,6 +7,7 @@ include(${ZEPHYR_BASE}/samples/subsys/usb/common/common.cmake)
 # Explicit, sorted list (no GLOB) so the link order never depends on the host.
 set(SP1FX_DSP_SRC
   ${SP1FX_FW}/dsp/engine.c
+  ${SP1FX_FW}/dsp/eq.c
   ${SP1FX_FW}/dsp/registry.c
   ${SP1FX_FW}/dsp/effects/bitcrusher.c
   ${SP1FX_FW}/dsp/effects/compressor.c
