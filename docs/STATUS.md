@@ -12,6 +12,27 @@ firmware (that image) and the companion work decently well, with some minor bugs
 image B (USB audio return to host, a separate bring-up image), Windows (expected not to work), and every calculated or
 uncalibrated value (jack levels, battery %, declared effect CPU costs).
 
+## Overload guard limit 85 % -> 95 %, and saves wait for a calm moment
+
+`OVERLOAD_LIMIT_PCT` in `firmware/app/zephyr_sp1fx/src/main.c` (was a hard-coded 85). The guard still judges the MEAN over 32-block windows,
+3 windows in a row (about 128 ms), or 2 windows over 9/8 of the limit (now about 107 %); recovery needs the mean under 80 % of the limit
+(now 76 %). Why: with the old limit the unshed Filter, Bitcrusher, Flanger and Reverb chain (78-79 % of block time, window peaks to 86.6 %)
+was shed at a 86.3 % window [HW, from the logs], and the owner saw the chain run at about 110 % without trouble [HW, owner report].
+
+**Test on the owner's unit (build `sp1fx-2026.12.01+95d3e77`, preset Dub Station: Saturation, Filter, Delay, Reverb), 112 s capture [HW]:**
+the guard shed the Reverb once at a 99.2 % window and recovered it itself after 11 s; after that the guard window mean stayed at 79-83 %
+with the worst window at 90.4 % and no further sheds; `under=0`, no STALL/CRASH, no reboot. Owner: "totally fine", no audible problem reported.
+The console line reads `limit=95%`.
+
+**A save at high load drops audio [HW, one event].** At 63.3 s a settings save ("took 307 ms in steps", after two VOL- presses) coincided
+with a 207 % block and a jump of the USB overrun counter from 2686 to 5139 (about 2,450 frames, roughly 50 ms of audio) with the USB ring
+full. Cause inferred from the timing, not proven: a flash write stalls the CPU. The old rule let a save start at up to 85 % load.
+Fix [HOST, NOT RUN ON HARDWARE]: `save_load_gate` (`firmware/app/app_logic.c`): a save starts at once only when the guard window mean is
+at or below `STORE_CALM_PCT` (70 %); between 70 and 85 % it waits up to `SAVE_LOAD_DEFER_MS` (20 s) for a calm moment and then goes ahead,
+so a chain that never calms still saves; above 85 % it never starts (as before). The spike counter `spk>85` keeps 85 %. Expect a save to
+come up to 20 s later than before under heavy load; power-off and the companion's SAVE_NOW still save at once. Check next: `ovr=` should not
+jump at a save.
+
 ## 2026.12.01 (unreleased): effects at wet 0 stop running, engine CPU savings, build id [HOST]; owner: works as expected [HW, owner report]
 
 Source: `firmware/dsp/engine.c` `process_chunk` (`WET_SILENT`, `SILENT_RAMP_MS`). Before, a slot whose fader (wet) was at 0 still ran

@@ -584,6 +584,54 @@ static void test_scanfsm_timeout_recovery(void)
 	CHECK(scanfsm_step(&f, 0x00000040u, 0) == SCAN_ACT_ABORT_START);
 }
 
+static void test_save_load_gate(void)
+{
+	saveev_t s;
+	uint32_t ws = 0;
+	/* calm: saves at once */
+	saveev_init(&s, 0);
+	saveev_event(&s, 100);
+	uint32_t t = 100 + SAVE_EVENT_SETTLE_MS;
+	int wanted = saveev_due(&s, t, 1);
+	CHECK(wanted && save_load_gate(&ws, t, wanted, 1, 1) && saveev_due(&s, t, 1) && ws == 0);
+	/* merely ok (70..85 %): held back SAVE_LOAD_DEFER_MS, then allowed; counted as deferred */
+	saveev_init(&s, 0);
+	saveev_event(&s, 100);
+	ws = 0;
+	uint32_t t0 = 100 + SAVE_EVENT_SETTLE_MS, started = 0;
+	for (t = t0; t < t0 + SAVE_LOAD_DEFER_MS + 1000; t += 8) {
+		wanted = saveev_due(&s, t, 1);
+		int g = save_load_gate(&ws, t, wanted, 0, 1);
+		if (saveev_due(&s, t, g)) { started = t; break; }
+	}
+	CHECK(started >= t0 + SAVE_LOAD_DEFER_MS && started < t0 + SAVE_LOAD_DEFER_MS + 16);
+	CHECK(s.deferred_load > 1000);
+	/* over the limit: never, however long */
+	saveev_init(&s, 0);
+	saveev_event(&s, 100);
+	ws = 0;
+	for (t = t0; t < t0 + 600000; t += 8) {
+		wanted = saveev_due(&s, t, 1);
+		CHECK(!saveev_due(&s, t, save_load_gate(&ws, t, wanted, 0, 0)));
+	}
+	/* it calms during the wait: starts at once, and the wait timer is cleared */
+	saveev_init(&s, 0);
+	saveev_event(&s, 100);
+	ws = 0;
+	for (t = t0; t < t0 + 5000; t += 8) {
+		wanted = saveev_due(&s, t, 1);
+		CHECK(!saveev_due(&s, t, save_load_gate(&ws, t, wanted, 0, 1)));
+	}
+	wanted = saveev_due(&s, t0 + 5000, 1);
+	CHECK(saveev_due(&s, t0 + 5000, save_load_gate(&ws, t0 + 5000, wanted, 1, 1)) && ws == 0);
+	/* nothing wanted: the timer stays cleared */
+	saveev_init(&s, 0);
+	ws = 12345;
+	wanted = saveev_due(&s, 500, 1);
+	(void)save_load_gate(&ws, 500, wanted, 0, 1);
+	CHECK(!wanted && ws == 0);
+}
+
 static void test_saveev(void)
 {
 	saveev_t s;
@@ -689,6 +737,7 @@ int main(void)
 	RUN(test_boot_and_standby);
 	RUN(test_scanfsm_timeout_recovery);
 	RUN(test_saveev);
+	RUN(test_save_load_gate);
 	RUN(test_battery_gauge);
 	T_DONE();
 }

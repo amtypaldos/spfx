@@ -103,10 +103,21 @@
 #define ENGINE_INIT_BUDGET (48u * 1024u)
 #define STARVE_IDLE_CYC  (CPU_HZ / 20000u)   /* 50 us */
 #define STARVE_RUN       32
-/* Overload guard limit: 85 % of the 64-frame period (85,333 cycles at 64 MHz) of ENGINE
- * cycles, judged on the MEAN over 32-block windows, 3 windows in a row (~128 ms), or 2 windows
- * over 9/8 of it; auto-recovery after ~10 s calm (dsp/engine.h). */
-#define OVERLOAD_LIMIT_CYC ((uint32_t)((uint64_t)BLK_FRAMES * CPU_HZ / FS_HZ * 85u / 100u))
+/* Cycles of a percentage of the 64-frame block period (64 MHz: 100 % = 85,333 cycles). */
+#define BLOCK_PCT_CYC(p) ((uint32_t)((uint64_t)BLK_FRAMES * CPU_HZ / FS_HZ * (p) / 100u))
+/* Overload guard limit, in % of the block period of ENGINE cycles, judged on the MEAN over
+ * 32-block windows, 3 windows in a row (~128 ms), or 2 windows over 9/8 of it (95 % -> ~107 %);
+ * auto-recovery after ~10 s calm (dsp/engine.h). Was 85 % until 2026.12.01. Raised to 95 % at
+ * the owner's request: an unshed chain measured 78-83 % with window peaks to 90 % on the device,
+ * above the old limit, and the owner heard no problem (docs/STATUS.md). */
+#define OVERLOAD_LIMIT_PCT 95u
+#define OVERLOAD_LIMIT_CYC BLOCK_PCT_CYC(OVERLOAD_LIMIT_PCT)
+/* Reference load: the spk>85 counter and the flash-write ceiling (load_ok) keep 85 % on purpose:
+ * a flash write stalls the CPU on this chip, so saves must not start in the 85..95 % zone.
+ * Saves also prefer a calm moment (STORE_CALM_PCT): see save_load_gate (app_logic.h). */
+#define LOAD_REF_CYC BLOCK_PCT_CYC(85u)
+#define STORE_CALM_PCT 70u
+#define STORE_CALM_CYC BLOCK_PCT_CYC(STORE_CALM_PCT)
 /* Quiet = 1.5 s of blocks with input and output below -66 dBFS (app_logic.h). */
 #define QUIET_BLOCKS     1125u
 
@@ -420,7 +431,7 @@ static void audio_thread(void *a, void *b, void *c)
 		if (bc > ec && bc - ec > w_ovh) {
 			w_ovh = bc - ec;
 		}
-		if (bc > OVERLOAD_LIMIT_CYC) {
+		if (bc > LOAD_REF_CYC) {
 			w_spk++;
 		}
 		w_ipk = ipk > w_ipk ? ipk : w_ipk;
@@ -1131,9 +1142,17 @@ static uint32_t g_idle_permille = 1000u;
 
 static bool load_ok(void)
 {
-	return eng.diag.ovl_last_mean <= OVERLOAD_LIMIT_CYC && g_idle_permille >= 50u &&
+	return eng.diag.ovl_last_mean <= LOAD_REF_CYC && g_idle_permille >= 50u &&
 	       eng.diag.shed_mask == 0u && !eng.diag.forced_bypass;
 }
+
+/* Calm enough to start a flash write at once (below STORE_CALM_PCT); load_ok() is the ceiling. */
+static bool load_calm(void)
+{
+	return load_ok() && eng.diag.ovl_last_mean <= STORE_CALM_CYC;
+}
+
+static uint32_t g_save_wait_since;
 
 static void storage_tick(uint32_t now)
 {
@@ -1158,7 +1177,9 @@ static void storage_tick(uint32_t now)
 		}
 		return;
 	}
-	const int due = saveev_due(&sev, now, load_ok() ? 1 : 0);
+	const int wanted = saveev_due(&sev, now, 1);   /* a pure query */
+	const int due = saveev_due(&sev, now,
+				   save_load_gate(&g_save_wait_since, now, wanted, load_calm(), load_ok()));
 	/* "quiet" for the scheduler = an erase is allowed: silent audio AND no USB cable (rc2) */
 	const int quiet = quiet_ok(&g_quiet, QUIET_BLOCKS) && engine_config_settled(&eng) &&
 			  !usb_vbus();
@@ -1822,11 +1843,11 @@ static void log_changes(struct shadow *sh, uint32_t now)
 			ui.err_until = now + 700u;   /* refused pattern on the PLAY-side LEDs */
 		}
 		EV_PRINTF("OVERLOAD guard: shed_mask=0x%x forced_bypass=%u sheds=%u windows_over=%u "
-			  "last_window=%u.%u%% limit=85%% preset=%d:%s\r\n", sm, fb_on,
+			  "last_window=%u.%u%% limit=%u%% preset=%d:%s\r\n", sm, fb_on,
 			  (unsigned int)eng.diag.overload_sheds,
 			  (unsigned int)eng.diag.overload_windows,
 			  pct10(eng.diag.ovl_last_mean) / 10, pct10(eng.diag.ovl_last_mean) % 10,
-			  ui.preset_idx + 1, preset_name(ui.preset_idx));
+			  (unsigned int)OVERLOAD_LIMIT_PCT, ui.preset_idx + 1, preset_name(ui.preset_idx));
 		sh->shed = sm;
 		sh->forced = fb_on;
 	}
