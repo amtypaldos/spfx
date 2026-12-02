@@ -13,6 +13,8 @@
 #ifndef SP1FX_VOLUME_H
 #define SP1FX_VOLUME_H
 
+#include <stdint.h>
+
 #define VOL_STEPS 30            /* grid over 0..1 */
 #define VOL_DB_RANGE 60.0f      /* engine master: -60 dB .. 0 dB */
 #define VOL_DB_PER_STEP 2.0f    /* VOL_DB_RANGE / VOL_STEPS */
@@ -62,5 +64,32 @@ float vol_master_for_mode_switch(float m, int from_mode, int to_mode);
 /* VOL+ and VOL- held together: the next level by loudness, Headphones -> Loud -> Line out ->
  * Headphones (unknown modes -> Headphones). */
 int vol_next_out_mode(int mode);
+
+
+/* ---- DAC mode: headroom moved into the headphone codec ----
+ * In DAC mode the engine drops the digital level by 12 dB (dsp/eq.h) to make room for EQ
+ * boosts. At the headphone jack the CS42L42 mixer attenuation is lowered by the same amount,
+ * but never below the Loud setting: Headphones 30 -> 18 dB; Loud, Line out and the speaker are
+ * not raised (DAC mode is 12 dB quieter there). Register scale 1 dB/step is assumed. */
+#define OUT_DAC_SHIFT_DB 12
+/* wait after entering DAC mode so the digital drop has reached the codec before it is raised */
+#define OUT_DAC_SHIFT_DELAY_MS 120u
+#define OUT_DAC_RETRY_MS 500u
+/* dB the mixer may be raised in DAC mode for this output mode / jack state */
+int vol_dac_shift_db(int mode, int on_headphone_jack);
+
+typedef struct {
+	int shift_db;          /* mixer raise believed active in the codec */
+	int waiting;           /* a raise is waiting out OUT_DAC_SHIFT_DELAY_MS (or a retry) */
+	uint32_t t0, wait_ms;
+} vol_dac_t;
+/* Call every control tick. Returns the raise the codec should now be set to, or -1: nothing to
+ * do. Lowering is asked for at once; raising only after the delay. */
+int vol_dac_step(vol_dac_t *s, uint32_t now_ms, int dac_mode, int mode, int on_headphone_jack);
+/* Report the codec write for the value vol_dac_step() returned. A failed lowering keeps the old
+ * raise (so the digital headroom stays) and is retried. */
+void vol_dac_done(vol_dac_t *s, uint32_t now_ms, int shift_db, int ok);
+/* For a full level write (output or mode change, output muted): the raise to include in it. */
+int vol_dac_limit(vol_dac_t *s, int mode, int on_headphone_jack);
 
 #endif

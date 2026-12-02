@@ -236,7 +236,8 @@ void controller_tick(controller_t *c, uint32_t now, uint16_t buttons, const floa
 
 	for (int i = 0; i < 4; i++) {
 		float v;
-		if (!takeover_update(&c->to[i], fader[i], &v)) continue;
+		if (!(c->eng->cfg.dac_mode ? takeover_scale_update(&c->to[i], fader[i], &v)
+					   : takeover_update(&c->to[i], fader[i], &v))) continue;
 		if (c->eng->cfg.dac_mode) {
 			if (v == c->eng->cfg.eq[i]) continue;
 			engine_set_eq(c->eng, i, v);

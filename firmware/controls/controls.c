@@ -222,6 +222,37 @@ void takeover_arm(takeover_t *t, float v)
 	t->need = 0;
 }
 
+int takeover_scale_update(takeover_t *t, float phys, float *out)
+{
+	if (!(phys == phys)) return 0;
+	if (t->picked) return takeover_update(t, phys, out);
+	if (!t->have_prev) {
+		if (fabsf(phys - t->value) <= TAKEOVER_WINDOW) return takeover_update(t, phys, out);
+		t->have_prev = 1;
+		t->last_phys = phys;
+		t->need = phys < t->value ? 1 : -1;
+		return 0;
+	}
+	const float p0 = t->last_phys, d = phys - p0;
+	if (fabsf(d) < TAKEOVER_SCALE_DEADBAND) return 0;
+	float v = t->value;
+	/* the value moves with the fader, scaled so both reach the end stop together */
+	if (d > 0.0f) v = p0 < 0.999f ? v + (1.0f - v) * d / (1.0f - p0) : 1.0f;
+	else v = p0 > 0.001f ? v + v * d / p0 : 0.0f;
+	v = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+	t->last_phys = phys;
+	if (fabsf(phys - v) <= TAKEOVER_DEADBAND) { /* met: 1:1 from here, without a step back */
+		t->picked = 1;
+		t->need = 0;
+		v = phys;
+	} else {
+		t->need = phys < v ? 1 : -1;
+	}
+	t->value = v;
+	*out = v;
+	return 1;
+}
+
 int takeover_update(takeover_t *t, float phys, float *out)
 {
 	if (!(phys == phys)) return 0;

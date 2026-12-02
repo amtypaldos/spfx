@@ -2,21 +2,24 @@
 #include "eq.h"
 #include "util.h"
 
-static const float F0[EQ_BANDS] = {80.0f, 350.0f, 3000.0f, 10000.0f};
-#define PEAK_Q 0.9f
+/*                                   bass     low mid  presence treble */
+static const float F0[EQ_BANDS]    = {120.0f,  400.0f,  3000.0f, 7000.0f};
+static const float QF[EQ_BANDS]    = {0.707f,  0.8f,    0.8f,    0.707f};
+static const float BOOST[EQ_BANDS] = {12.0f,   8.0f,    8.0f,    10.0f};
+static const float CUT[EQ_BANDS]   = {12.0f,   10.0f,   10.0f,   12.0f};
 /* per-chunk (64 frames, 1.33 ms) smoothing step toward the target gain */
-#define EQ_SMOOTH 0.15f
+#define EQ_SMOOTH 0.06f
 
 static int shelf(int b) { return b == 0 || b == EQ_BANDS - 1; }
 
-float eq_fader_db(float v)
+float eq_fader_db(int band, float v)
 {
-	if (!(v >= 0.0f && v <= 1.0f)) return 0.0f;
-	float d = v - 0.5f, a = fabsf(d);
+	if (band < 0 || band >= EQ_BANDS || !(v >= 0.0f && v <= 1.0f)) return 0.0f;
+	const float d = v - 0.5f, a = fabsf(d);
 	if (a <= EQ_DEADZONE) return 0.0f;
-	float g = (a - EQ_DEADZONE) / (0.5f - EQ_DEADZONE) * EQ_MAX_DB;
-	if (g > EQ_MAX_DB) g = EQ_MAX_DB;
-	return d < 0.0f ? -g : g;
+	float t = (a - EQ_DEADZONE) / (0.5f - EQ_DEADZONE);
+	if (t > 1.0f) t = 1.0f;
+	return d < 0.0f ? -t * CUT[band] : t * BOOST[band];
 }
 
 static void coefs(eq_t *q, int b)
@@ -47,54 +50,59 @@ void eq_init(eq_t *q, float sr)
 	for (int b = 0; b < EQ_BANDS; b++) {
 		const float w = 2.0f * FX_PI * F0[b] / sr, sw = sinf(w);
 		q->cw[b] = cosf(w);
-		q->alpha[b] = shelf(b) ? sw * 0.70710678f : sw / (2.0f * PEAK_Q);
+		q->alpha[b] = sw / (2.0f * QF[b]);
 		coefs(q, b);
 	}
-	q->pre = q->tpre = 1.0f;
+	q->pre = 1.0f;
 }
 
-void eq_set_target(eq_t *q, const float v[EQ_BANDS], int on, float headroom_db)
+void eq_set_target(eq_t *q, const float v[EQ_BANDS], int on, int headroom)
 {
-	float t[EQ_BANDS], boost = 0.0f;
-	for (int b = 0; b < EQ_BANDS; b++) {
-		t[b] = on ? eq_fader_db(v[b]) : 0.0f;
-		q->tdb[b] = t[b];
-		if (t[b] > boost) boost = t[b];
-	}
-	float cut = boost - (headroom_db > 0.0f ? headroom_db : 0.0f);
-	if (!(cut > 0.0f)) cut = 0.0f;
-	if (cut == q->cut) return;
-	q->cut = cut;
-	q->tpre = cut > 0.0f ? powf(10.0f, -cut / 20.0f) : 1.0f;
+	for (int b = 0; b < EQ_BANDS; b++) q->tdb[b] = on ? eq_fader_db(b, v[b]) : 0.0f;
+	q->tpre_db = headroom ? -EQ_HEADROOM_DB : 0.0f;
 }
 
-int eq_is_flat(const eq_t *q)
+int eq_bands_flat(const eq_t *q)
 {
 	for (int b = 0; b < EQ_BANDS; b++)
 		if (q->db[b] != 0.0f || q->tdb[b] != 0.0f) return 0;
-	return q->pre == 1.0f && q->tpre == 1.0f;
+	return 1;
+}
+
+int eq_is_idle(const eq_t *q)
+{
+	return q->pre_db == 0.0f && q->tpre_db == 0.0f && eq_bands_flat(q);
+}
+
+static float approach(float x, float target)
+{
+	x += EQ_SMOOTH * (target - x);
+	return fabsf(x - target) < 0.02f ? target : x;
 }
 
 void eq_process(eq_t *q, float *l, float *r, int n)
 {
-	/* pre-gain, ramped across the chunk */
-	if (q->pre != 1.0f || q->tpre != 1.0f) {
-		float next = q->pre + EQ_SMOOTH * (q->tpre - q->pre);
-		if (fabsf(next - q->tpre) < 5e-4f) next = q->tpre;
+	/* headroom, ramped across the chunk */
+	float next = q->pre;
+	if (q->pre_db != q->tpre_db) {
+		q->pre_db = approach(q->pre_db, q->tpre_db);
+		next = q->pre_db == 0.0f ? 1.0f : powf(10.0f, q->pre_db / 20.0f);
+	}
+	if (q->pre != 1.0f || next != 1.0f) {
 		const float step = (next - q->pre) / (float)(n > 0 ? n : 1);
 		float g = q->pre;
 		for (int i = 0; i < n; i++) {
 			g += step;
-			l[i] *= g;
-			r[i] *= g;
+			const float k = i == n - 1 ? next : g;
+			l[i] *= k;
+			r[i] *= k;
 		}
 		q->pre = next;
 	}
 	float *ch[2] = {l, r};
 	for (int b = 0; b < EQ_BANDS; b++) {
 		if (q->db[b] != q->tdb[b]) {
-			q->db[b] += EQ_SMOOTH * (q->tdb[b] - q->db[b]);
-			if (fabsf(q->db[b] - q->tdb[b]) < 0.02f) q->db[b] = q->tdb[b];
+			q->db[b] = approach(q->db[b], q->tdb[b]);
 			coefs(q, b);
 		}
 		if (q->db[b] == 0.0f && q->tdb[b] == 0.0f) { /* flat band: skipped */

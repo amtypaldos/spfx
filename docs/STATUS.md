@@ -18,6 +18,12 @@ firmware (that image) and the companion work decently well, with some minor bugs
 image B (USB audio return to host, a separate bring-up image), Windows (expected not to work), and every calculated or
 uncalibrated value (jack levels, battery %, declared effect CPU costs).
 
+Second EQ design (replaces the first, which ducked the signal for every boost): fixed 12 dB digital headroom with the
+headphone codec raised to match (Headphones only, never above the Loud codec level; ordered so a transition is never
+louder), bass shelf 120 Hz +/-12 dB, 400 Hz and 3 kHz peaks, 7 kHz shelf, and faders that act on the first movement.
+Worst case: +12 dB over the normal Headphones maximum, with master at full and a full boost (calculated). Host tests
+only; owner report on the first design: bass did nothing in Loud mode.
+
 ## Overload guard limit 85 % -> 95 %, and saves wait for a calm moment
 
 `OVERLOAD_LIMIT_PCT` in `firmware/app/zephyr_sp1fx/src/main.c` (was a hard-coded 85). The guard still judges the MEAN over 32-block windows,

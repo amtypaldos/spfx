@@ -34,7 +34,7 @@ each effect has four parameters, set with the faders in edit mode.
 
 every start is at headphones level.
 
-**DAC mode:** hold PLAY for 3 s. the four LEDs under T1-T4 fill up left to right, then all lights flash. effects are off and the faders are an EQ: bass (80 Hz), low mid (350 Hz), presence (3 kHz), air (10 kHz), up to 9 dB either way, flat in the middle. tap PLAY to compare with the EQ off. hold PLAY again to go back. the device always starts in normal mode.
+**DAC mode:** hold PLAY for 3 s. the four LEDs under T1-T4 fill up left to right, then all lights flash. effects are off and the faders are an EQ: bass (120 Hz, ±12 dB), low mid (400 Hz, +8/-10), presence (3 kHz, +8/-10), treble (7 kHz, +10/-12), flat in the middle. a fader works as soon as you move it. tap PLAY to compare with the EQ off. hold PLAY again to go back. on the headphone setting it is as loud as normal when flat and boosts add on top, so turn it down before boosting; on loud, line out and the speaker it is 12 dB quieter. the device always starts in normal mode.
 
 **LEDs:**
 

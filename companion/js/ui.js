@@ -25,10 +25,13 @@ const toDb = (peak) => (peak <= 0 ? -Infinity : 20 * Math.log10(peak / 32768));
 const TOUCH_MS = 450;
 const RANGE_MAX = 200;
 
-/** Fader position -> dB, as firmware/dsp/eq.c eq_fader_db(). */
-export function eqDb(v) {
+/** Fader position -> dB of a band, as firmware/dsp/eq.c eq_fader_db(). */
+const EQ_BOOST = [12, 8, 8, 10], EQ_CUT = [12, 10, 10, 12];
+export function eqDb(band, v) {
   const d = v - 0.5, a = Math.abs(d);
-  return a <= 0.04 ? 0 : Math.sign(d) * Math.min(9, ((a - 0.04) / 0.46) * 9);
+  if (a <= 0.04) return 0;
+  const t = Math.min(1, (a - 0.04) / 0.46);
+  return d < 0 ? -t * EQ_CUT[band] : t * EQ_BOOST[band];
 }
 
 export function mountUI({ store, ctl, library, env }) {
@@ -241,7 +244,7 @@ export function mountUI({ store, ctl, library, env }) {
     $('dacCard').hidden = !m.dacMode;
     for (const id of ['gBypass', 'chainCard', 'slots']) $(id).hidden = m.dacMode;
     for (let b = 0; b < 4; b++) {
-      const el = $(`eq${b}`), db = eqDb(m.eq[b]);
+      const el = $(`eq${b}`), db = eqDb(b, m.eq[b]);
       setRange(el, m.eq[b]);
       $(`eqVal${b}`).textContent = `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`;
       el.setAttribute('aria-valuetext', $(`eqVal${b}`).textContent);

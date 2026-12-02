@@ -318,6 +318,11 @@ void engine_set_eq(engine_t *e, int band, float norm)
 	post(e);
 }
 
+void engine_set_headroom_hold(engine_t *e, int on)
+{
+	e->headroom_hold = on ? 1 : 0;
+}
+
 void engine_set_input_gain_db(engine_t *e, float db)
 {
 	if (!(db == db)) return;
@@ -877,13 +882,12 @@ void engine_process(engine_t *e, const float *in_l, const float *in_r, float *ou
 
 		process_chunk(e, L, R, m);
 
-		/* DAC mode EQ; leaving the mode ramps it back to flat first */
-		const float headroom = (1.0f - e->run.master) * 60.0f - /* the master_gain() taper */
-				       (e->run.in_gain_db > 0.0f ? e->run.in_gain_db : 0.0f);
-		eq_set_target(&e->eq, e->run.eq, e->run.dac_mode && !e->run.dac_flat, headroom);
-		if (!eq_is_flat(&e->eq)) eq_process(&e->eq, L, R, m);
+		/* DAC mode EQ and its digital headroom; leaving the mode ramps both back */
+		eq_set_target(&e->eq, e->run.eq, e->run.dac_mode && !e->run.dac_flat,
+			      e->run.dac_mode || e->headroom_hold);
+		if (!eq_is_idle(&e->eq)) eq_process(&e->eq, L, R, m);
 		/* DAC mode with nothing to shape: no soft limiter, the signal only meets the gains */
-		const int clean = e->run.dac_mode && eq_is_flat(&e->eq) && e->ingain_cur <= 1.0f;
+		const int clean = e->run.dac_mode && eq_bands_flat(&e->eq) && e->ingain_cur <= 1.0f;
 
 		float mg_t = master_target(e);
 		float mg = e->master_cur;

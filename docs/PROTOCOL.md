@@ -37,7 +37,7 @@ Max body 512 bytes (payload 500 + 5 bytes of overhead + COBS expansion is handle
 | 0x19 | SET_SYNC | `on u8` (0 or 1): start/stop the sync-jack clock (MIDI clock + PO pulses) | 0x90 |
 | 0x1A | SET_OUTPUT_MODE | `mode u8`: headphone jack 0 = headphones (default), 1 = line out (+36 dB; firmware v1-rc4+), 2 = loud (+15 dB; v1-rc5+). A mode whose `caps` bit (OUT_LINE / OUT_LOUD) is clear is answered with code 1 | 0x90 |
 | 0x1B | SET_DAC | `mode u8, flat u8` (each 0 or 1): DAC mode on/off, and its EQ switched off for comparison (`flat` is ignored, stored as 0, when `mode` is 0). Needs `caps` DAC | 0x90 |
-| 0x1C | SET_EQ | `band u8` (0..3: 80 Hz shelf, 350 Hz, 3 kHz, 10 kHz shelf), `v u16n` (fader position, 0.5 = flat; gain 0 within 0.04 of the middle, else linear to ±9 dB at the ends). Needs `caps` DAC | 0x90 |
+| 0x1C | SET_EQ | `band u8` (0..3: 120 Hz shelf, 400 Hz, 3 kHz, 7 kHz shelf), `v u16n` (fader position, 0.5 = flat; gain 0 within 0.04 of the middle, else linear in dB to the band's end value: boost 12 / 8 / 8 / 10, cut 12 / 10 / 10 / 12). Needs `caps` DAC | 0x90 |
 | 0x20 | SAVE_NOW | - | 0x90 |
 | 0x21 | FACTORY_RESET | `0xA5` (confirmation byte) | 0x90 |
 | 0x30 | SUBSCRIBE | `hz u8` (0 = off, 1..20) | 0x90 |

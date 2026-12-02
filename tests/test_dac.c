@@ -1,6 +1,7 @@
 /* DAC mode: gesture, controller behaviour, EQ response, clean path, LEDs. (Storage: test_storage.c.) */
 #include "t.h"
 #include "../firmware/controls/controller.h"
+#include "../firmware/controls/volume.h"
 #include "../firmware/protocol/protocol.h"
 #include <math.h>
 #include <string.h>
@@ -28,6 +29,28 @@ static void hold(uint16_t mask, uint32_t ms)
 	for (uint32_t t = 0; t < ms; t += 8) { T += 8; controller_tick(&ui, T, mask, fad); }
 }
 static void toggle_dac(void) { hold(B(BTN_PLAY), GESTURE_PLAY_HOLD_MS + 40); hold(0, 80); }
+
+/* run a sine through the engine; returns output peak / input peak once settled */
+static float response(float hz, float amp)
+{
+	float l[64], r[64], pk = 0.0f;
+	double ph = 0.0, inc = 2.0 * 3.14159265358979 * hz / SR;
+	for (int k = 0; k < 1500; k++) {
+		for (int i = 0; i < 64; i++) { l[i] = r[i] = amp * (float)sin(ph); ph += inc; }
+		engine_process(&eng, l, r, l, r, 64);
+		if (k >= 1000)
+			for (int i = 0; i < 64; i++) if (fabsf(l[i]) > pk) pk = fabsf(l[i]);
+	}
+	return pk / amp;
+}
+static float db(float x) { return 20.0f * log10f(x); }
+
+static void dac_on(void)
+{
+	setup();
+	engine_set_master(&eng, 1.0f);
+	engine_set_dac(&eng, 1);
+}
 
 static void test_hold_enters_and_leaves(void)
 {
@@ -117,76 +140,110 @@ static void test_faders_are_eq_and_effects_locked(void)
 	CHECK_NEAR(eng.cfg.eq[0], 0.9f, 1e-6);
 }
 
-/* run a sine through the engine; returns output peak / input peak once settled */
-static float response(float hz, float amp)
-{
-	float l[64], r[64], pk = 0.0f;
-	double ph = 0.0, inc = 2.0 * 3.14159265358979 * hz / SR;
-	for (int k = 0; k < 1500; k++) {
-		for (int i = 0; i < 64; i++) { l[i] = r[i] = amp * (float)sin(ph); ph += inc; }
-		engine_process(&eng, l, r, l, r, 64);
-		if (k >= 1000)
-			for (int i = 0; i < 64; i++) if (fabsf(l[i]) > pk) pk = fabsf(l[i]);
-	}
-	return pk / amp;
-}
-static float db(float x) { return 20.0f * log10f(x); }
-
-static void dac_on(void)
-{
-	setup();
-	engine_set_master(&eng, 1.0f);
-	engine_set_dac(&eng, 1);
-}
-
-static void test_flat_is_bit_exact(void)
+static void test_flat_is_just_the_headroom(void)
 {
 	dac_on();
 	float l[64], r[64], il[64];
-	for (int k = 0; k < 400; k++) {
+	const float g = powf(10.0f, -EQ_HEADROOM_DB / 20.0f);
+	for (int k = 0; k < 600; k++) {
 		for (int i = 0; i < 64; i++) il[i] = (float)(((k * 64 + i) * 7919) % 65536 - 32768) / 32768.0f;
 		memcpy(l, il, sizeof l); memcpy(r, il, sizeof r);
 		engine_process(&eng, l, r, l, r, 64);
-		if (k > 300) CHECK(memcmp(l, il, sizeof l) == 0 && memcmp(r, il, sizeof r) == 0);
+		if (k > 500) for (int i = 0; i < 64; i++) CHECK(l[i] == il[i] * g && r[i] == l[i]);
 	}
-}
-
-static void test_boost_uses_volume_headroom(void)
-{
-	/* volume at 0.75 = -15 dB: a full boost fits, so the band rises and the rest stays */
-	dac_on();
-	engine_set_master(&eng, 0.75f);
-	engine_set_eq(&eng, 0, 1.0f);
-	CHECK_NEAR(db(response(30.0f, 0.25f)), -15.0f + 9.0f, 0.7f);
-	CHECK_NEAR(db(response(12000.0f, 0.25f)), -15.0f, 0.5f);
-	/* 0.9 = -6 dB: only the 3 dB that does not fit comes off the whole signal */
-	engine_set_master(&eng, 0.9f);
-	CHECK_NEAR(db(response(30.0f, 0.25f)), -6.0f + 9.0f - 3.0f, 0.7f);
-	CHECK_NEAR(db(response(12000.0f, 0.25f)), -6.0f - 3.0f, 0.5f);
-	CHECK(response(30.0f, 1.0f) <= 1.0f);
 }
 
 static void test_eq_response(void)
 {
-	const float f[4] = {30.0f, 350.0f, 3000.0f, 18000.0f};
+	/* flat DAC mode sits at -12 dB digital; every band moves from there and nothing ducks */
+	const float f[4] = {30.0f, 400.0f, 3000.0f, 18000.0f};
+	const float up[4] = {12.0f, 8.0f, 8.0f, 10.0f}, down[4] = {12.0f, 10.0f, 10.0f, 12.0f};
 	for (int b = 0; b < 4; b++) {
+		const float other = b < 2 ? 12000.0f : 40.0f;
 		dac_on();
-		engine_set_eq(&eng, b, 0.0f);
-		CHECK_NEAR(db(response(f[b], 0.25f)), -9.0f, 0.7f);
-		dac_on();
+		const float base = db(response(other, 0.25f));
+		CHECK_NEAR(base, -EQ_HEADROOM_DB, 0.05f);
 		engine_set_eq(&eng, b, 1.0f);
-		/* at full volume there is no headroom: the boosted band stays at unity ... */
-		CHECK_NEAR(db(response(f[b], 0.25f)), 0.0f, 0.7f);
-		/* ... and the rest drops by it */
-		CHECK_NEAR(db(response(b < 2 ? 12000.0f : 100.0f, 0.25f)), -9.0f, 0.8f);
+		CHECK_NEAR(db(response(f[b], 0.25f)), -EQ_HEADROOM_DB + up[b], 0.8f);
+		CHECK_NEAR(db(response(other, 0.25f)), base, 0.8f);
 		CHECK(response(f[b], 1.0f) <= 1.0f);
+		engine_set_eq(&eng, b, 0.0f);
+		CHECK_NEAR(db(response(f[b], 0.25f)), -EQ_HEADROOM_DB - down[b], 0.8f);
 	}
-	CHECK(eq_fader_db(0.5f) == 0.0f && eq_fader_db(0.53f) == 0.0f);
-	CHECK_NEAR(eq_fader_db(1.0f), 9.0f, 1e-4);
+	/* bass punch: still strong at kick-drum frequencies, gone by the vocal range */
 	dac_on();
-	engine_set_eq(&eng, 1, 0.0f);
+	engine_set_eq(&eng, 0, 1.0f);
+	CHECK(db(response(60.0f, 0.25f)) > -EQ_HEADROOM_DB + 11.0f);
+	CHECK_NEAR(db(response(1000.0f, 0.25f)), -EQ_HEADROOM_DB, 0.5f);
+	/* all four up together stay within the headroom */
+	for (int b = 1; b < 4; b++) engine_set_eq(&eng, b, 1.0f);
+	for (float hz = 20.0f; hz < 20000.0f; hz *= 1.25f) CHECK(db(response(hz, 0.1f)) < 0.15f);
+	CHECK(eq_fader_db(0, 0.5f) == 0.0f && eq_fader_db(0, 0.53f) == 0.0f);
+	CHECK_NEAR(eq_fader_db(0, 1.0f), 12.0f, 1e-4);
+	CHECK_NEAR(eq_fader_db(2, 0.0f), -10.0f, 1e-4);
 	engine_set_dac_flat(&eng, 1);
-	CHECK_NEAR(db(response(350.0f, 0.25f)), 0.0f, 0.01f);
+	CHECK_NEAR(db(response(60.0f, 0.25f)), -EQ_HEADROOM_DB, 0.05f);
+}
+
+static void test_headroom_hold(void)
+{
+	dac_on();
+	engine_set_headroom_hold(&eng, 1);
+	engine_set_dac(&eng, 0);
+	CHECK_NEAR(db(response(1000.0f, 0.25f)), -EQ_HEADROOM_DB, 0.05f); /* codec still raised */
+	engine_set_headroom_hold(&eng, 0);
+	CHECK_NEAR(db(response(1000.0f, 0.25f)), 0.0f, 0.05f);
+}
+
+static void test_codec_shift_order(void)
+{
+	CHECK(vol_dac_shift_db(OUT_MODE_HP, 1) == 12);
+	CHECK(vol_dac_shift_db(OUT_MODE_LOUD, 1) == 0 && vol_dac_shift_db(OUT_MODE_LINE, 1) == 0);
+	CHECK(vol_dac_shift_db(OUT_MODE_HP, 0) == 0);
+	vol_dac_t s = {0};
+	CHECK(vol_dac_step(&s, 1000, 0, OUT_MODE_HP, 1) == -1);
+	CHECK(vol_dac_step(&s, 1000, 1, OUT_MODE_HP, 1) == -1); /* raise waits */
+	CHECK(vol_dac_step(&s, 1119, 1, OUT_MODE_HP, 1) == -1);
+	CHECK(vol_dac_step(&s, 1120, 1, OUT_MODE_HP, 1) == 12);
+	vol_dac_done(&s, 1120, 12, 1);
+	CHECK(s.shift_db == 12 && vol_dac_step(&s, 1200, 1, OUT_MODE_HP, 1) == -1);
+	CHECK(vol_dac_step(&s, 2000, 0, OUT_MODE_HP, 1) == 0); /* lowering at once */
+	vol_dac_done(&s, 2000, 0, 0);                          /* write failed: keep the hold */
+	CHECK(s.shift_db == 12 && vol_dac_step(&s, 2100, 0, OUT_MODE_HP, 1) == -1);
+	CHECK(vol_dac_step(&s, 2500, 0, OUT_MODE_HP, 1) == 0);
+	vol_dac_done(&s, 2500, 0, 1);
+	CHECK(s.shift_db == 0);
+	s.shift_db = 12; /* switching to Loud while raised: the full level write drops the raise */
+	CHECK(vol_dac_limit(&s, OUT_MODE_LOUD, 1) == 0 && s.shift_db == 0);
+	/* never above the Loud mode's codec level */
+	for (int m = 0; m < OUT_MODE_COUNT; m++)
+		CHECK(vol_out_levels(m, 1).mix_att_db - vol_dac_shift_db(m, 1) >=
+		      (m == OUT_MODE_LINE ? 0 : OUT_LOUD_MIX_ATT_DB));
+}
+
+static void test_scaled_takeover(void)
+{
+	/* value flat, fader parked at the bottom: the first movement already counts */
+	takeover_t t;
+	float v = 0.5f, prev = 0.5f;
+	takeover_arm(&t, 0.5f);
+	CHECK(takeover_scale_update(&t, 0.0f, &v) == 0);
+	CHECK(takeover_scale_update(&t, 0.1f, &v) == 1 && v > 0.54f && v < 0.57f);
+	for (float p = 0.12f; p <= 1.0f; p += 0.02f) {
+		prev = v;
+		if (takeover_scale_update(&t, p, &v)) CHECK(v >= prev && v - prev < 0.06f);
+	}
+	(void)takeover_scale_update(&t, 1.0f, &v);
+	CHECK(t.picked && v > 0.99f); /* fader and value meet at the end stop */
+	/* parked at the top, pulled down */
+	takeover_arm(&t, 0.5f);
+	v = 0.5f;
+	takeover_scale_update(&t, 1.0f, &v);
+	CHECK(takeover_scale_update(&t, 0.9f, &v) == 1 && v < 0.47f);
+	/* jitter does nothing */
+	takeover_arm(&t, 0.5f);
+	takeover_scale_update(&t, 0.1f, &v);
+	CHECK(takeover_scale_update(&t, 0.105f, &v) == 0);
 }
 
 static uint8_t sent[2048];
@@ -244,8 +301,10 @@ int main(void)
 	RUN(test_other_button_cancels);
 	RUN(test_leds_fill_then_flash);
 	RUN(test_faders_are_eq_and_effects_locked);
-	RUN(test_flat_is_bit_exact);
-	RUN(test_boost_uses_volume_headroom);
+	RUN(test_flat_is_just_the_headroom);
+	RUN(test_headroom_hold);
+	RUN(test_codec_shift_order);
+	RUN(test_scaled_takeover);
 	RUN(test_eq_response);
 	RUN(test_protocol_dac);
 	T_DONE();

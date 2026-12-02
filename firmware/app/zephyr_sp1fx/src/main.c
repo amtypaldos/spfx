@@ -858,15 +858,20 @@ static enum out wanted_out(void)
 	return OUT_NONE;
 }
 
+static vol_dac_t g_dac_vol;                 /* DAC mode: headphone mixer raise */
+
 /* digital trim + CS42L42 mixer for the output in use and the jack mode (controls/volume.h) */
 static void apply_levels(enum out o)
 {
 	const out_levels_t lv = vol_out_levels(g_out_mode, o == OUT_HP);
 
+	const int shift = vol_dac_limit(&g_dac_vol, g_out_mode, o == OUT_HP);
+
 	trim_gain = powf(10.0f, (float)lv.trim_db / 20.0f);   /* audio thread reads one float */
 	if (cs42_cfg_ok) {
-		(void)cs42_hp_set_att((uint8_t)lv.mix_att_db, false);
+		(void)cs42_hp_set_att((uint8_t)(lv.mix_att_db - shift), false);
 	}
+	engine_set_headroom_hold(&eng, g_dac_vol.shift_db > 0);
 }
 
 static void apply_out(enum out o)
@@ -909,6 +914,34 @@ static void set_out_mode(uint8_t mode)
 	g_out_mode = mode;
 	proto.out_mode = mode;
 	apply_out(cur_out);
+}
+
+/* DAC mode: raise / lower the headphone mixer against the engine's digital headroom, muted.
+ * Order: on entry the digital drop comes first, on exit the codec goes down first. */
+static void dac_volume_tick(uint32_t now)
+{
+	const int want = vol_dac_step(&g_dac_vol, now, eng.cfg.dac_mode, g_out_mode,
+				      cur_out == OUT_HP && cs42_cfg_ok);
+
+	if (want < 0) {
+		return;
+	}
+	const out_levels_t lv = vol_out_levels(g_out_mode, cur_out == OUT_HP);
+	const bool was = g_out_enable;
+
+	if (want > 0) {
+		engine_set_headroom_hold(&eng, 1);
+	}
+	g_out_enable = false;
+	wait_silent();
+	const bool ok = !cs42_cfg_ok ||
+			cs42_hp_set_att((uint8_t)(lv.mix_att_db - want), cur_out == OUT_HP);
+
+	vol_dac_done(&g_dac_vol, now, want, ok);
+	engine_set_headroom_hold(&eng, g_dac_vol.shift_db > 0);
+	g_out_enable = was;
+	EV_PRINTF("C %u DAC mode: headphone mixer %d dB (%s)\r\n", now, lv.mix_att_db - g_dac_vol.shift_db,
+		  ok ? "ok" : "write failed");
 }
 
 static void dwt_enable(void)
@@ -2442,6 +2475,9 @@ int main(void)
 				EV_PRINTF("C %u output -> %s\r\n", now, out_name[cur_out]);
 			}
 		}
+
+		stage(ST_HP_I2C);
+		dac_volume_tick(now);
 
 		/* ---- text diagnostics ---- */
 		stage(ST_DIAG);
