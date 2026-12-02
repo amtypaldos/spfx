@@ -65,6 +65,8 @@ typedef enum {
 	FX_COMPRESSOR,
 	FX_TAPE_WOBBLE,
 	FX_HIGHPASS, /* appended: ids never move (docs/PROTOCOL.md, "Filter split") */
+	FX_BANDPASS,
+	FX_NOTCH,
 	FX_COUNT
 } fx_id;
 

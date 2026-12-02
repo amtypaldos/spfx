@@ -1,6 +1,6 @@
-/* Low-pass and High-pass: one state-variable filter core (Zavalishin TPT topology) with input drive,
- * compiled into two effects (ids FX_LOWPASS and FX_HIGHPASS) that differ only in the mode and the
- * default cutoff. Coefficients are recomputed once per block with smoothed cutoff. The output gain
+/* Low-pass, High-pass, Band-pass and Notch: one state-variable filter core (Zavalishin TPT topology)
+ * with input drive, compiled into four effects (ids FX_LOWPASS, FX_HIGHPASS, FX_BANDPASS, FX_NOTCH)
+ * that differ only in the mode and the default cutoff/resonance. Coefficients are recomputed once per block with smoothed cutoff. The output gain
  * (a trim, -12..0 dB) is folded into the three output coefficients, so it costs nothing per sample.
  * Before the split this was one multimode effect with a Type parameter; see docs/PROTOCOL.md. */
 #include "../fx.h"
@@ -15,9 +15,11 @@ typedef struct {
 	float drive_cur, drive_tgt;
 	float gain_cur, gain_tgt; /* linear output gain */
 	float gain_p;             /* the normalised value gain_tgt was computed for (powf only when it changes) */
-	int is_hp;
+	int mode; /* MODE_* */
 	float ic1[2], ic2[2];
 } filter_t;
+
+enum { MODE_LP, MODE_HP, MODE_BP, MODE_NOTCH, MODE_COUNT };
 
 static const fx_param_desc PL[4] = {
 	{"Cutoff", "Hz", 20.0f, 20000.0f, 900.0f, FX_SCALE_LOG, 0},
@@ -33,9 +35,26 @@ static const fx_param_desc PH[4] = {
 	{"Output gain", "dB", -12.0f, 0.0f, 0.0f, FX_SCALE_LIN, 0},
 };
 
+/* Band-pass: unity gain at the centre, so a high resonance narrows the band without getting louder */
+static const fx_param_desc PB[4] = {
+	{"Cutoff", "Hz", 20.0f, 20000.0f, 1000.0f, FX_SCALE_LOG, 0},
+	{"Resonance", "%", 0.0f, 100.0f, 70.0f, FX_SCALE_LIN, 0},
+	{"Drive", "%", 0.0f, 100.0f, 0.0f, FX_SCALE_LIN, 0},
+	{"Output gain", "dB", -12.0f, 0.0f, 0.0f, FX_SCALE_LIN, 0},
+};
+
+static const fx_param_desc PN[4] = {
+	{"Cutoff", "Hz", 20.0f, 20000.0f, 1000.0f, FX_SCALE_LOG, 0},
+	{"Resonance", "%", 0.0f, 100.0f, 40.0f, FX_SCALE_LIN, 0},
+	{"Drive", "%", 0.0f, 100.0f, 0.0f, FX_SCALE_LIN, 0},
+	{"Output gain", "dB", -12.0f, 0.0f, 0.0f, FX_SCALE_LIN, 0},
+};
+
+static const fx_param_desc *const PTAB[MODE_COUNT] = {PL, PH, PB, PN};
+
 static void update(filter_t *s)
 {
-	const fx_param_desc *P = s->is_hp ? PH : PL;
+	const fx_param_desc *P = PTAB[s->mode];
 	s->lfc_tgt = logf(fx_param_map(&P[0], s->p[0]));
 	float res = fx_param_map(&P[1], s->p[1]) * 0.01f;
 	s->k = 1.4142f - 1.3142f * res; /* res 0 = Butterworth (Q 0.71), res 1 = Q 10 */
@@ -53,11 +72,11 @@ static void reset(void *st)
 	for (int c = 0; c < 2; c++) s->ic1[c] = s->ic2[c] = 0.0f;
 }
 
-static void init_common(filter_t *s, float sr, int hp)
+static void init_common(filter_t *s, float sr, int mode)
 {
-	const fx_param_desc *P = hp ? PH : PL;
+	const fx_param_desc *P = PTAB[mode];
 	s->sr = sr;
-	s->is_hp = hp;
+	s->mode = mode;
 	s->gain_p = -1.0f; /* never equal to a normalised value: the first update computes the gain */
 	for (int i = 0; i < 4; i++) s->p[i] = fx_param_unmap(&P[i], P[i].def);
 	update(s);
@@ -67,8 +86,10 @@ static void init_common(filter_t *s, float sr, int hp)
 	reset(s);
 }
 
-static void init_lp(void *st, void *mem, float sr) { (void)mem; init_common(st, sr, 0); }
-static void init_hp(void *st, void *mem, float sr) { (void)mem; init_common(st, sr, 1); }
+static void init_lp(void *st, void *mem, float sr) { (void)mem; init_common(st, sr, MODE_LP); }
+static void init_hp(void *st, void *mem, float sr) { (void)mem; init_common(st, sr, MODE_HP); }
+static void init_bp(void *st, void *mem, float sr) { (void)mem; init_common(st, sr, MODE_BP); }
+static void init_notch(void *st, void *mem, float sr) { (void)mem; init_common(st, sr, MODE_NOTCH); }
 
 static void set_param(void *st, int i, float v)
 {
@@ -98,8 +119,12 @@ static void process(void *st, float *l, float *r, int n)
 	/* output = c0*v0 + c1*v1 + c2*v2 for every mode (no per-sample switch) */
 	const float og = s->gain_cur;
 	float c0, c1, c2;
-	if (s->is_hp) { c0 = og; c1 = -k * og; c2 = -og; } /* high-pass */
-	else { c0 = 0.0f; c1 = 0.0f; c2 = og; }            /* low-pass */
+	switch (s->mode) {
+	case MODE_HP: c0 = og; c1 = -k * og; c2 = -og; break;
+	case MODE_BP: c0 = 0.0f; c1 = k * og; c2 = 0.0f; break;    /* unity-gain peak */
+	case MODE_NOTCH: c0 = og; c1 = -k * og; c2 = 0.0f; break;
+	default: c0 = 0.0f; c1 = 0.0f; c2 = og; break;             /* low-pass */
+	}
 	float *ch[2] = {l, r};
 
 	for (int c = 0; c < 2; c++) {
@@ -139,4 +164,14 @@ const fx_desc fx_desc_lowpass = {
 const fx_desc fx_desc_highpass = {
 	FX_HIGHPASS, "High-pass", 4, PH, sizeof(filter_t), 0, 130, 0, FX_MIX_CROSSFADE, 1,
 	init_hp, reset, set_param, process,
+};
+
+const fx_desc fx_desc_bandpass = {
+	FX_BANDPASS, "Band-pass", 4, PB, sizeof(filter_t), 0, 130, 0, FX_MIX_CROSSFADE, 1,
+	init_bp, reset, set_param, process,
+};
+
+const fx_desc fx_desc_notch = {
+	FX_NOTCH, "Notch", 4, PN, sizeof(filter_t), 0, 130, 0, FX_MIX_CROSSFADE, 1,
+	init_notch, reset, set_param, process,
 };

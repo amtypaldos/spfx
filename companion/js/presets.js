@@ -69,8 +69,12 @@ export function validatePreset(input, fxTable) {
     if (fxName === 'filter' && !keys.has('filter') && keys.has('low_pass') && keys.has('high_pass')) {
       const t = Array.isArray(rawParams) && isNum(rawParams[3]) ? clamp(rawParams[3], 0, 1) : 0;
       const type = Math.min(3, Math.floor(t * 4)); // 0 Low-pass, 1 High-pass, 2 Band-pass, 3 Notch
-      if (type >= 2) warnings.push(`Slot ${i + 1}: the ${type === 2 ? 'band-pass' : 'notch'} filter no longer exists; using a low-pass.`);
-      fxName = type === 1 ? 'high_pass' : 'low_pass';
+      const names = ['low_pass', 'high_pass', 'band_pass', 'notch'];
+      if (keys.has(names[type])) fxName = names[type];
+      else { // a device with only the intermediate two-filter table: no band-pass/notch to map to
+        fxName = type === 1 ? 'high_pass' : 'low_pass';
+        if (type >= 2) warnings.push(`Slot ${i + 1}: this device has no ${type === 2 ? 'band-pass' : 'notch'} filter; using a low-pass.`);
+      }
       rawParams = Array.isArray(rawParams) ? [rawParams[0], rawParams[1], rawParams[2], 1.0] : undefined;
     }
     if (typeof fxName !== 'string' || !keys.has(fxName)) return fail(`Slot ${i + 1}: unknown effect${typeof s.fx === 'string' ? ` "${cleanName(s.fx).slice(0, 24)}"` : ''}.`);

@@ -57,8 +57,8 @@ test('formatValue: real units', () => {
 
 test('fxKey and table normalisation', () => {
   assert.equal(fxKey('Tape wobble'), 'tape_wobble');
-  assert.equal(fxTable.length, 12);
-  assert.deepEqual([fxTable[1].name, fxTable[11].name], ['Low-pass', 'High-pass']);
+  assert.equal(fxTable.length, 14);
+  assert.deepEqual([fxTable[1].name, fxTable[11].name, fxTable[12].name, fxTable[13].name], ['Low-pass', 'High-pass', 'Band-pass', 'Notch']);
   assert.equal(fxKey('High-pass'), 'high_pass');
   assert.equal(fxKey('Low-pass'), 'low_pass');
   assert.equal(fxTable[0].name, 'None');

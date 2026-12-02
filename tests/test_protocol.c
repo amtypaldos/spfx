@@ -480,7 +480,7 @@ static void test_fx_desc_all(void)
 static void check_state_payload(const frm_t *r)
 {
 	const uint8_t *p = r->pay;
-	CHECK(r->len == G_STATE_PAYLOAD_LEN && r->len == 416); /* 29 + 4*12*4*2 + ui_mode, edit_slot + out_mode (rc4) */
+	CHECK(r->len == G_STATE_PAYLOAD_LEN && r->len == 480); /* 29 + 4*14*4*2 + ui_mode, edit_slot + out_mode (rc4) */
 	for (int s = 0; s < 4; s++) {
 		CHECK(p[s] == g_state_fx[s]);
 		CHECK(p[4 + s] == g_state_bypass[s]);
@@ -519,7 +519,7 @@ static void test_state(void)
 	clear_tx();
 	feed(g_req_get_state, sizeof g_req_get_state);
 	const frm_t *r = &frames[0];
-	CHECK(r->pay[413] == 1 && r->pay[414] == 3);
+	CHECK(r->pay[477] == 1 && r->pay[478] == 3);
 	CHECK(g16(r->pay + 21 + 4) == (uint16_t)(0.25f * 65535.0f + 0.5f));
 	store_data_t d = {0};
 	CHECK(store_decode(r->pay, (uint16_t)(r->len - 2), STORE_LAYOUT_VERSION, &d) == 0);
@@ -818,7 +818,7 @@ static void test_output_mode(void)
 	clear_tx();
 	request(PT_GET_STATE, 22, NULL, 0);
 	const frm_t *r = last_of(PT_STATE);
-	CHECK(r && r->len == 416 && r->pay[415] == 1);
+	CHECK(r && r->len == 480 && r->pay[479] == 1);
 	v = 2; /* rc5: loud */
 	clear_tx();
 	request(PT_SET_OUTPUT_MODE, 25, &v, 1);

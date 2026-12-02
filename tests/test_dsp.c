@@ -178,7 +178,7 @@ static void test_lowpass_highpass_split(void)
 {
 	CHECK(fx_get(FX_LOWPASS)->id == FX_LOWPASS && strcmp(fx_get(FX_LOWPASS)->name, "Low-pass") == 0);
 	CHECK(fx_get(FX_HIGHPASS)->id == FX_HIGHPASS && strcmp(fx_get(FX_HIGHPASS)->name, "High-pass") == 0);
-	CHECK(FX_LOWPASS == 1 && FX_HIGHPASS == FX_COUNT - 1); /* appended: existing ids never move */
+	CHECK(FX_LOWPASS == 1 && FX_HIGHPASS == 11 && FX_BANDPASS == 12 && FX_NOTCH == 13 && FX_COUNT == 14); /* appended: existing ids never move */
 	/* same four parameters on both; the old Type is gone; the gain is a trim that cannot add level */
 	for (int k = 0; k < 2; k++) {
 		const fx_desc *d = fx_get(k ? FX_HIGHPASS : FX_LOWPASS);
@@ -239,6 +239,63 @@ static void test_lowpass_highpass_split(void)
 		setp(&f, 3, 99.0f);                    /* out of range clamps to the 0 dB top */
 		run(&f, z, zz, 24000);
 		CHECK_NEAR(tone_gain_db(&f, tone_hz) - g0, 0.0, 0.2);
+		destroy(&f);
+	}
+}
+
+/* Band-pass (id 12) and Notch (id 13): same core, same four parameters, each with its own default */
+static void test_bandpass_notch(void)
+{
+	CHECK(strcmp(fx_get(FX_BANDPASS)->name, "Band-pass") == 0 && strcmp(fx_get(FX_NOTCH)->name, "Notch") == 0);
+	for (int k = 0; k < 2; k++) {
+		const fx_desc *d = fx_get(k ? FX_NOTCH : FX_BANDPASS);
+		CHECK(d->nparams == 4 && d->cpu_cycles == 130 && d->mem_bytes == 0 && d->tail_ms == 0 && d->mix_mode == FX_MIX_CROSSFADE);
+		CHECK(strcmp(d->params[0].name, "Cutoff") == 0 && strcmp(d->params[1].name, "Resonance") == 0);
+		CHECK(strcmp(d->params[2].name, "Drive") == 0 && strcmp(d->params[3].name, "Output gain") == 0);
+		CHECK(d->params[3].min == -12.0f && d->params[3].max == 0.0f && d->params[3].def == 0.0f);
+		CHECK(d->state_bytes == fx_get(FX_LOWPASS)->state_bytes);
+	}
+	CHECK(fx_get(FX_BANDPASS)->params[0].def == 1000.0f && fx_get(FX_BANDPASS)->params[1].def == 70.0f);
+	CHECK(fx_get(FX_NOTCH)->params[0].def == 1000.0f && fx_get(FX_NOTCH)->params[1].def == 40.0f);
+	static float z[24000], zz[24000];
+	/* band-pass at the defaults: unity at the centre, strongly cut far below and above */
+	{
+		inst_t f = make(FX_BANDPASS);
+		run(&f, z, zz, 24000);
+		double c = tone_gain_db(&f, 1000.0f), lo = tone_gain_db(&f, 60.0f), hi = tone_gain_db(&f, 12000.0f);
+		CHECK_MSG(c > -1.0 && c <= 0.3 && lo < -20.0 && hi < -15.0, "band-pass default: 60 Hz %g, 1 kHz %g, 12 kHz %g dB", lo, c, hi);
+		/* flat-top resonance 0 is a wide band at -3 dB-ish skirts; resonance 100 narrows it */
+		setp(&f, 1, 100.0f);
+		run(&f, z, zz, 24000);
+		double c100 = tone_gain_db(&f, 1000.0f), off = tone_gain_db(&f, 2000.0f);
+		CHECK_MSG(c100 > -1.0 && c100 <= 0.3 && off < c100 - 15.0, "band-pass res 100: centre %g, 2 kHz %g dB", c100, off);
+		setp(&f, 3, -6.0f);
+		run(&f, z, zz, 24000);
+		CHECK_NEAR(tone_gain_db(&f, 1000.0f) - c100, -6.0, 0.3);
+		destroy(&f);
+	}
+	/* notch at the defaults: deep hole at the cutoff, flat well away from it */
+	{
+		inst_t f = make(FX_NOTCH);
+		run(&f, z, zz, 24000);
+		double c = tone_gain_db(&f, 1000.0f), lo = tone_gain_db(&f, 60.0f), hi = tone_gain_db(&f, 12000.0f);
+		double near_lo = tone_gain_db(&f, 700.0f);
+		CHECK_MSG(c < -30.0 && lo > -1.0 && hi > -1.0 && near_lo < -3.0 && near_lo > c, "notch default: 60 Hz %g, 700 Hz %g, 1 kHz %g, 12 kHz %g dB", lo, near_lo, c, hi);
+		setp(&f, 3, -6.0f);
+		run(&f, z, zz, 24000);
+		CHECK_NEAR(tone_gain_db(&f, 60.0f) - lo, -6.0, 0.3);
+		destroy(&f);
+	}
+	/* stable at resonance 100 % and drive 100 % with a loud noise input, and never louder than the input by much */
+	for (int k = 0; k < 2; k++) {
+		inst_t f = make(k ? FX_NOTCH : FX_BANDPASS);
+		setp(&f, 1, 100.0f); setp(&f, 2, 100.0f);
+		static float l[96000], r[96000];
+		for (int n = 0; n < 96000; n++) { l[n] = noise(); r[n] = noise(); }
+		run(&f, l, r, 96000);
+		int bad = 0; float mx = 0.0f;
+		for (int n = 0; n < 96000; n++) { if (!isfinite(l[n]) || !isfinite(r[n])) bad++; mx = fmaxf(mx, fmaxf(fabsf(l[n]), fabsf(r[n]))); }
+		CHECK_MSG(bad == 0 && mx < 50.0f, "%s extreme settings: %d bad samples, peak %g", fx_get(k ? FX_NOTCH : FX_BANDPASS)->name, bad, mx);
 		destroy(&f);
 	}
 }
@@ -437,6 +494,7 @@ int main(void)
 	RUN(test_stereo_isolation);
 	RUN(test_filter_response);
 	RUN(test_lowpass_highpass_split);
+	RUN(test_bandpass_notch);
 	RUN(test_delay_time_and_feedback);
 	RUN(test_feedback_saturation);
 	RUN(test_reverb_tail);

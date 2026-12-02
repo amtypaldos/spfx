@@ -88,7 +88,7 @@ static void test_rocker_wraps_and_repeats(void)
 	hold(B(BTN_T1), 100);
 	hold(B(BTN_T1) | B(BTN_REV), 16);
 	hold(B(BTN_T1), 40);
-	CHECK(eng.cfg.fx_id[0] == FX_HIGHPASS); /* None -> last (High-pass is appended last), wrapped */
+	CHECK(eng.cfg.fx_id[0] == FX_NOTCH); /* None -> last (Notch is appended last, after High-pass and Band-pass), wrapped */
 	hold(B(BTN_T1) | B(BTN_FWD), 16);
 	hold(B(BTN_T1), 40);
 	CHECK(eng.cfg.fx_id[0] == FX_NONE);          /* and forward wraps back to None */

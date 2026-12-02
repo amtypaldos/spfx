@@ -21,14 +21,14 @@ function rig(opts = {}) {
 }
 const settle = async (n = 5) => { for (let i = 0; i < n; i++) await tick(); };
 
-test('client: handshake HELLO -> GET_FX x12 -> GET_STATE -> SUBSCRIBE through real framing', async () => {
+test('client: handshake HELLO -> GET_FX x14 -> GET_STATE -> SUBSCRIBE through real framing', async () => {
   const { dev, tr, store, ctl } = rig();
   await ctl.connect(tr, 'demo');
   const m = store.model;
   assert.equal(m.conn, 'connected'); assert.equal(m.fw, dev.fw); assert.equal(m.poolBytes, 153600); assert.equal(m.cpuBudget, 850);
-  assert.equal(m.fxTable.length, 12);
+  assert.equal(m.fxTable.length, 14);
   assert.equal(m.fxTable[3].name, 'Delay'); assert.equal(m.fxTable[3].memBytes, 76800);
-  assert.equal(m.fxTable[1].name, 'Low-pass'); assert.equal(m.fxTable[11].name, 'High-pass');
+  assert.equal(m.fxTable[1].name, 'Low-pass'); assert.equal(m.fxTable[11].name, 'High-pass'); assert.equal(m.fxTable[12].name, 'Band-pass'); assert.equal(m.fxTable[13].name, 'Notch');
   assert.equal(m.fxTable[1].params[3].name, 'Output gain'); assert.equal(m.fxTable[11].params[3].max, 0);
   assert.deepEqual(m.slots.map((s) => s.fx), dev.s.fxId);
   assert.equal(dev.hz, 10);

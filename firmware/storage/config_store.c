@@ -73,22 +73,25 @@ uint16_t store_encode(const store_data_t *d, uint8_t *p, uint16_t cap)
 }
 
 /* Records written before the filter split (fx_count < 12): id 1 was one multimode Filter whose
- * parameter 3 was Type (Low-pass, High-pass, Band-pass, Notch; 4 equal steps). Now id 1 is Low-pass,
- * id 11 is High-pass and parameter 3 is Output gain. Copy Cutoff/Resonance/Drive to the High-pass
- * block, reset both gains to 0 dB, turn a slot that was a High-pass filter into High-pass (Band-pass
- * and Notch slots stay Low-pass). docs/PROTOCOL.md "Filter split", docs/ADR-003-storage.md. */
+ * parameter 3 was Type (Low-pass, High-pass, Band-pass, Notch; 4 equal steps). Now each type is its own
+ * effect (Low-pass id 1, High-pass id 11, Band-pass id 12, Notch id 13) and parameter 3 is Output gain.
+ * Lossless: a slot using the Filter becomes the effect for its Type; Cutoff/Resonance/Drive are copied to
+ * the remembered blocks of all four; every gain is 0 dB. A record with fx_count 12 (the intermediate
+ * Low-pass/High-pass split, never released) is read as written, with Band-pass and Notch at defaults.
+ * docs/PROTOCOL.md "Filter split", docs/ADR-003-storage.md. */
 static void migrate_filter_split(engine_config_t *c, int stored_fx)
 {
 	if (stored_fx <= FX_LOWPASS) return; /* the record has no filter parameters at all */
+	static const uint8_t type_to_id[4] = {FX_LOWPASS, FX_HIGHPASS, FX_BANDPASS, FX_NOTCH};
 	const float unity = fx_param_default_norm(fx_get(FX_LOWPASS), 3); /* 0 dB */
 	for (int s = 0; s < ENGINE_SLOTS; s++) {
 		float t = c->params[s][FX_LOWPASS][3];
 		int type = (t >= 0.0f && t <= 1.0f) ? (int)(t * 4.0f) : 0;
 		if (type > 3) type = 3;
-		for (int i = 0; i < 3; i++) c->params[s][FX_HIGHPASS][i] = c->params[s][FX_LOWPASS][i];
-		c->params[s][FX_LOWPASS][3] = unity;
-		c->params[s][FX_HIGHPASS][3] = unity;
-		if (c->fx_id[s] == FX_LOWPASS && type == 1) c->fx_id[s] = FX_HIGHPASS;
+		for (int k = 1; k < 4; k++)
+			for (int i = 0; i < 3; i++) c->params[s][type_to_id[k]][i] = c->params[s][FX_LOWPASS][i];
+		for (int k = 0; k < 4; k++) c->params[s][type_to_id[k]][3] = unity;
+		if (c->fx_id[s] == FX_LOWPASS) c->fx_id[s] = type_to_id[type];
 	}
 }
 

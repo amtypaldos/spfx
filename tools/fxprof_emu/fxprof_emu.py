@@ -180,7 +180,7 @@ def main():
 
 
 FX = ["None", "LowPass", "Chorus", "Delay", "Reverb", "Saturation", "Flanger",
-      "Bitcrusher", "Tremolo", "Compressor", "TapeWobble", "HighPass"]
+      "Bitcrusher", "Tremolo", "Compressor", "TapeWobble", "HighPass", "BandPass", "Notch"]
 PRESETS = ["DubStation", "BoomBap", "House", "LoFiTape", "Ambient", "Preset6"]
 
 

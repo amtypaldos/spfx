@@ -157,17 +157,23 @@ test('cleanName', () => {
   assert.equal(cleanName('   '), '');
 });
 
-test('legacy "filter" presets (before the filter split) are converted on import', () => {
+test('legacy "filter" presets (before the filter split) are converted on import, lossless by Type', () => {
   const mk = (params) => JSON.stringify({ schema: 'sp1fx.preset', version: 1, name: 'Old', slots: [
-    { fx: 'filter', wet: 1, params }, { fx: 'filter', wet: 1, params: [0.5, 0.5, 0.5, 0.375] }, { fx: 'filter', wet: 1, params: [0.2, 0.3, 0.4, 0.625] }, { fx: 'none' }] });
+    { fx: 'filter', wet: 1, params }, { fx: 'filter', wet: 1, params: [0.5, 0.5, 0.5, 0.375] }, { fx: 'filter', wet: 1, params: [0.2, 0.3, 0.4, 0.625] }, { fx: 'filter', wet: 1, params: [0.9, 0.8, 0.7, 0.875] }] });
   const r = parsePresetText(mk([0.1, 0.2, 0.3, 0.125]), fxTable);
   assert.ok(r.ok, JSON.stringify(r.errors));
   const sl = r.preset.slots;
-  assert.deepEqual(sl.map((s) => s.fx), ['low_pass', 'high_pass', 'low_pass', 'none']);
+  assert.deepEqual(sl.map((s) => s.fx), ['low_pass', 'high_pass', 'band_pass', 'notch']);
   assert.deepEqual(sl[0].params, [0.1, 0.2, 0.3, 1]);       // Type -> Output gain 0 dB
   assert.deepEqual(sl[1].params, [0.5, 0.5, 0.5, 1]);
-  assert.ok(r.warnings.some((w) => /band-pass/.test(w)), 'band-pass becomes low-pass with a warning');
-  // without the new keys (an older device table) "filter" is still not invented
-  const old = fxTable.filter((f) => f.name !== 'Low-pass' && f.name !== 'High-pass');
+  assert.deepEqual(sl[2].params, [0.2, 0.3, 0.4, 1]);
+  assert.deepEqual(sl[3].params, [0.9, 0.8, 0.7, 1]);
+  assert.equal(r.warnings.length, 0, 'nothing is lost, so nothing to warn about');
+  // a device table with only the two-filter split (no band-pass/notch): they fall back to low-pass with a warning
+  const two = fxTable.filter((f) => f.name !== 'Band-pass' && f.name !== 'Notch');
+  const r2 = parsePresetText(mk([0.1, 0.2, 0.3, 0.125]), two);
+  assert.ok(r2.ok && r2.preset.slots[2].fx === 'low_pass' && r2.warnings.some((w) => /band-pass/.test(w)));
+  // without any new keys (an older device table) "filter" is still not invented
+  const old = fxTable.filter((f) => !['Low-pass', 'High-pass', 'Band-pass', 'Notch'].includes(f.name));
   assert.equal(parsePresetText(mk([0, 0, 0, 0]), old).ok, false);
 });

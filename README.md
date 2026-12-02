@@ -24,7 +24,7 @@ details and test history: [docs/STATUS.md](docs/STATUS.md).
 
 four slots in series. each slot holds one effect, with its own wet/dry and bypass.
 
-low-pass, chorus, delay, reverb, saturation, flanger, bitcrusher, tremolo, compressor, tape wobble, high-pass.
+low-pass, chorus, delay, reverb, saturation, flanger, bitcrusher, tremolo, compressor, tape wobble, high-pass, band-pass, notch.
 
 each effect has four parameters, set with the faders in edit mode.
 

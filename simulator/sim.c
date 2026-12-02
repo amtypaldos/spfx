@@ -33,6 +33,8 @@ static int find_fx(const char *name)
 	if (ieq(name, "tape")) return FX_TAPE_WOBBLE;
 	if (ieq(name, "filter") || ieq(name, "lowpass") || ieq(name, "lp")) return FX_LOWPASS; /* "filter" before the split */
 	if (ieq(name, "highpass") || ieq(name, "hp")) return FX_HIGHPASS;
+	if (ieq(name, "bandpass") || ieq(name, "bp")) return FX_BANDPASS;
+	if (ieq(name, "notch")) return FX_NOTCH;
 	return -1;
 }
 

@@ -3,12 +3,14 @@
 
 extern const fx_desc fx_desc_none, fx_desc_lowpass, fx_desc_chorus, fx_desc_delay,
 	fx_desc_reverb, fx_desc_saturation, fx_desc_flanger, fx_desc_bitcrusher,
-	fx_desc_tremolo, fx_desc_compressor, fx_desc_tape_wobble, fx_desc_highpass;
+	fx_desc_tremolo, fx_desc_compressor, fx_desc_tape_wobble, fx_desc_highpass,
+	fx_desc_bandpass, fx_desc_notch;
 
 static const fx_desc *const table[FX_COUNT] = {
 	&fx_desc_none, &fx_desc_lowpass, &fx_desc_chorus, &fx_desc_delay,
 	&fx_desc_reverb, &fx_desc_saturation, &fx_desc_flanger, &fx_desc_bitcrusher,
 	&fx_desc_tremolo, &fx_desc_compressor, &fx_desc_tape_wobble, &fx_desc_highpass,
+	&fx_desc_bandpass, &fx_desc_notch,
 };
 
 const fx_desc *fx_get(int id)

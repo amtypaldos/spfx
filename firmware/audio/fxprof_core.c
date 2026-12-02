@@ -31,7 +31,9 @@ static const float worst[NFX][FX_MAX_PARAMS] = {
 	{0.0f, 1.0f, 0.0f, 0.0f},
 	/* Tape wobble: max wow, flutter, rate and noise */
 	{1.0f, 1.0f, 1.0f, 1.0f},
-	/* High-pass (appended last, id 11): same worst case as the low-pass */
+	/* High-pass (appended, id 11), Band-pass (12), Notch (13): same worst case as the low-pass */
+	{-1.0f, 1.0f, 1.0f, 1.0f},
+	{-1.0f, 1.0f, 1.0f, 1.0f},
 	{-1.0f, 1.0f, 1.0f, 1.0f},
 };
 
@@ -48,6 +50,8 @@ static const uint8_t auto_param[NFX] = {
 	0, /* Compressor threshold */
 	2, /* Tape wobble rate */
 	0, /* High-pass cutoff */
+	0, /* Band-pass cutoff */
+	0, /* Notch cutoff */
 };
 
 static fxprof_case_t mk(uint8_t kind, uint8_t fx, uint8_t preset)
