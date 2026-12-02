@@ -2,7 +2,9 @@
 
 Evidence key: **[HW]** observed on the owner's SP-1 (owner-run; see the hardware log). **[HOST]** verified by automated tests on a development Mac. **[SRC]** from upstream source/docs or our own build output. **[UNTESTED]** built but never run. **[TODO]** not started. **[HW, owner report]** is the owner's summary by chat, with no console log or itemised results recorded.
 
-**Current state (2026-12-01):** the newest release is `v2026.11.25.2` (adds the VOL+/VOL- hold for the jack level). Owner report
+**Current state (2026-12-01):** the next release is `2026.12.01` (not yet tagged or published): 2026.11.25.2 plus engine CPU savings,
+effects at wet 0 stop running, and the device announcing a build id. Owner report (2026-12-01, by chat) on the build before the version bump:
+"looks like it's working as expected" [HW, owner report]; no console log yet. The newest published release is `v2026.11.25.2` (adds the VOL+/VOL- hold for the jack level). Owner report
 (2026-12-01, by chat): "this works REALLY WELL now" on `sp1fx-2026.11.25.2` [HW, owner report]: no console log, nothing itemised,
 and it is not stated whether the jack-level hold itself was exercised. The earlier owner report is for `v2026.11.25`: the integrated
 firmware (that image) and the companion work decently well, with some minor bugs that are not yet itemised
@@ -10,7 +12,7 @@ firmware (that image) and the companion work decently well, with some minor bugs
 image B (USB audio return to host, a separate bring-up image), Windows (expected not to work), and every calculated or
 uncalibrated value (jack levels, battery %, declared effect CPU costs).
 
-## Unreleased: effects at wet 0 stop running [HOST], NOT RUN ON HARDWARE
+## 2026.12.01 (unreleased): effects at wet 0 stop running, engine CPU savings, build id [HOST]; owner: works as expected [HW, owner report]
 
 Source: `firmware/dsp/engine.c` `process_chunk` (`WET_SILENT`, `SILENT_RAMP_MS`). Before, a slot whose fader (wet) was at 0 still ran
 fully (same CPU, output times 0) and the overload guard could shed slots nobody could hear. Now a slot with wet below 0.002 is treated

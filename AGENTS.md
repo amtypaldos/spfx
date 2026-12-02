@@ -62,7 +62,7 @@ Project: **SP-1 FX**, custom real-time multi-effects firmware for the Teenage En
 ## Releases
 Date-based from 2026.11.25 on: `YYYY.MM.DD` (`.2`, `.3` for more on the same day), git tag `vYYYY.MM.DD`, firmware string
 `sp1fx-YYYY.MM.DD`, published as GitHub releases (assets: `.bin`, `.elf`, companion zip, `BINARY_NOTICES.md`, `SHA256SUMS`).
-Earlier names: `v1-rc1`..`v1-rc6`. Untested releases are marked as GitHub pre-releases. Current: `v2026.11.25`; newest `v2026.11.25.2` (owner report 2026-12-01: "works REALLY WELL now", no log, not itemised; still marked pre-release on GitHub). Owner report
+Earlier names: `v1-rc1`..`v1-rc6`. Untested releases are marked as GitHub pre-releases. Current: `v2026.11.25`; newest published `v2026.11.25.2`; next `v2026.12.01` (not yet tagged; engine savings, effects at wet 0 stop running, build id in the banner). Owner report 2026-12-01 on `v2026.11.25.2`: "works REALLY WELL now", no log, not itemised; still marked pre-release on GitHub). Owner report
 (2026-11-25): "Everything has been tested and it's a little buggy but works decently well" (image not named, recorded as the latest;
 bugs not yet itemised; no console log recorded).
 
