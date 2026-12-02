@@ -5,7 +5,8 @@
 # talks to a device; it has no flash/runner step on purpose).
 #
 #   firmware/scripts/build_firmware.sh setup        # create pinned toolchain (downloads)
-#   firmware/scripts/build_firmware.sh [build] [DIR] # clean build + check_image.py
+#   firmware/scripts/build_firmware.sh [build] [DIR] # clean build + check_image.py;
+#                                                   # without DIR also copies the image to flash-ready/
 #   firmware/scripts/build_firmware.sh repro        # two clean builds, compare SHA-256
 #
 # Options (before the command):
@@ -114,6 +115,30 @@ env_setup() {
   unset ZEPHYR_EXTRA_MODULES EXTRA_CONF_FILE EXTRA_DTC_OVERLAY_FILE
 }
 
+# Version string for apps that declare SP1FX_FW_VERSION (boot banner, console info, HELLO_RSP).
+# A tagged, clean tree keeps the plain release string. Anything else gets "+<commit>", and
+# ".d<4 hex>" when firmware/ has uncommitted changes (hash of the diff and untracked files:
+# the same tree always gives the same string, so `repro` still compares equal).
+fw_version() {
+  local app="$1" base suffix commit h
+  base="$(sed -n '/^config SP1FX_FW_VERSION/,/^config /s/^[[:space:]]*default "\(.*\)"/\1/p' "$app/Kconfig" 2> /dev/null | head -1)"
+  [ -n "$base" ] || return 0
+  local dirty
+  dirty="$( { git -C "$REPO" diff HEAD --binary -- firmware 2> /dev/null
+              git -C "$REPO" ls-files --others --exclude-standard -- firmware 2> /dev/null \
+                | while read -r f; do echo "$f"; cat "$REPO/$f"; done; } | shasum -a 256 | cut -c1-4)"
+  local has_dirty=0
+  [ -n "$(git -C "$REPO" status --porcelain -- firmware 2> /dev/null)" ] && has_dirty=1
+  if git -C "$REPO" describe --exact-match --tags HEAD > /dev/null 2>&1 && [ "$has_dirty" = 0 ]; then
+    echo "$base"
+    return 0
+  fi
+  commit="$(git -C "$REPO" rev-parse --short=7 HEAD 2> /dev/null || echo nogit)"
+  suffix="+$commit"
+  [ "$has_dirty" = 1 ] && suffix="$suffix.d$dirty"
+  echo "$base$suffix"
+}
+
 build() {
   local out="${1:-$REPO/build/firmware/$APP_NAME}"
   local app="$FW/app/$APP_NAME"
@@ -123,6 +148,9 @@ build() {
     [ -f "$app/$EXTRA_CONF" ] || die "$APP_NAME has no $EXTRA_CONF"
     extra=(-DEXTRA_CONF_FILE="$EXTRA_CONF")
   fi
+  local fwv
+  fwv="$(fw_version "$app")"
+  [ -n "$fwv" ] && extra+=("-DCONFIG_SP1FX_FW_VERSION=\"$fwv\"") && echo "firmware version: $fwv"
   verify_pins
   env_setup
   case "$out" in /*) ;; *) out="$PWD/$out" ;; esac
@@ -148,6 +176,31 @@ build() {
     --json "$out/check_image.json"
   echo "image: $out/zephyr/zephyr.bin"
   shasum -a 256 "$out/zephyr/zephyr.bin"
+}
+
+# Copy the built image into <repo>/flash-ready/ (gitignored) under a readable
+# name and refresh its SHA256SUMS. Copy only: nothing here flashes anything.
+stage() {
+  local out="$1" bin="$1/zephyr/zephyr.bin" name dest="$REPO/flash-ready"
+  local banner
+  banner="$(strings -a "$bin" | grep -m1 -oE '^sp1fx-[0-9][0-9.]*(\+[0-9a-z.]+)?$' || true)"
+  name="${banner%%+*}"      # file name keeps the plain version; the hash suffix below makes it unique
+  [ -n "$name" ] || name="sp1fx-${APP_NAME#zephyr_}"
+  # A build that is not exactly a tagged, clean tree gets the first 8 hex digits of its own
+  # SHA-256 in the name, so it can never overwrite or be mistaken for a released image that
+  # carries the same version string.
+  if ! git -C "$REPO" describe --exact-match --tags HEAD > /dev/null 2>&1 \
+     || [ -n "$(git -C "$REPO" status --porcelain -- firmware 2> /dev/null)" ]; then
+    name="$name-$(shasum -a 256 "$bin" | cut -c1-8)"
+  fi
+  mkdir -p "$dest"
+  cp "$bin" "$dest/$name.bin"
+  cp "$out/zephyr/zephyr.elf" "$dest/$name.elf"
+  ( cd "$dest" && { grep -v -F -e " $name.bin" -e " $name.elf" SHA256SUMS 2>/dev/null || true
+                    shasum -a 256 "$name.bin" "$name.elf"; } > SHA256SUMS.new \
+    && mv SHA256SUMS.new SHA256SUMS )
+  echo "staged: $dest/$name.bin (+ .elf, SHA256SUMS)"
+  [ -z "$banner" ] || echo "device banner / HELLO_RSP string: $banner"
 }
 
 repro() {
@@ -179,7 +232,10 @@ fi
 cmd="${1:-build}"
 case "$cmd" in
   setup) setup ;;
-  build) shift || true; build "${1:-}" ;;
+  build) shift || true
+         build "${1:-}"
+         # default output dir only: also stage into flash-ready/
+         if [ -z "${1:-}" ]; then stage "$REPO/build/firmware/$APP_NAME"; fi ;;
   repro) repro ;;
   verify) verify_pins ;;
   *) die "usage: $0 [--app NAME] [--no-usb] [setup|build [DIR]|repro|verify]" ;;
