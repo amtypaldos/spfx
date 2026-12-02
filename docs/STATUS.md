@@ -2,8 +2,8 @@
 
 Evidence key: **[HW]** observed on the owner's SP-1 (owner-run; see the hardware log). **[HOST]** verified by automated tests on a development Mac. **[SRC]** from upstream source/docs or our own build output. **[UNTESTED]** built but never run. **[TODO]** not started. **[HW, owner report]** is the owner's summary by chat, with no console log or itemised results recorded.
 
-**Current state (2026-12-01):** the next release is `2026.12.01` (not yet tagged or published): 2026.11.25.2 plus engine CPU savings,
-effects at wet 0 stop running, and the device announcing a build id. Owner report (2026-12-01, by chat) on the build before the version bump:
+**Current state (2026-12-01):** the next release is `2026.12.02` (renamed from 2026.12.01, which was never tagged): 2026.11.25.2 plus engine CPU savings,
+effects at wet 0 stop running, the device announcing a build id, the overload guard at 95 %, the save gate, new effect defaults and the four-filter family. Owner report (2026-12-01, by chat) on the build before the version bump:
 "looks like it's working as expected" [HW, owner report]; no console log yet. The newest published release is `v2026.11.25.2` (adds the VOL+/VOL- hold for the jack level). Owner report
 (2026-12-01, by chat): "this works REALLY WELL now" on `sp1fx-2026.11.25.2` [HW, owner report]: no console log, nothing itemised,
 and it is not stated whether the jack-level hold itself was exercised. The earlier owner report is for `v2026.11.25`: the integrated
@@ -115,7 +115,7 @@ Design and compatibility rules: `docs/PROTOCOL.md` ("Filter split"), `docs/ADR-0
   gain trim, 100 % resonance + drive stable), `test_filter_split_migration` (all four Types, journal round trip) and `test_fx_count_odd_records` (storage), golden protocol frames regenerated for
   14 effects and a STATE of 480 bytes, companion tests for the table, the mock device and the legacy preset conversion.
 
-## 2026.12.01 (unreleased): effects at wet 0 stop running, engine CPU savings, build id [HOST]; owner: works as expected [HW, owner report]
+## 2026.12.02 (as 2026.12.01 during development): effects at wet 0 stop running, engine CPU savings, build id [HOST]; owner: works as expected [HW, owner report]
 
 Source: `firmware/dsp/engine.c` `process_chunk` (`WET_SILENT`, `SILENT_RAMP_MS`). Before, a slot whose fader (wet) was at 0 still ran
 fully (same CPU, output times 0) and the overload guard could shed slots nobody could hear. Now a slot with wet below 0.002 is treated

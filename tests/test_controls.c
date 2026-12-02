@@ -254,20 +254,20 @@ static void test_volume_led_bar(void)
 	engine_set_master(&eng, 0.5f);
 	hold(B(BTN_VOLUP), 40); hold(0, 40); /* 0.5333: two LEDs full, the third a little lit */
 	controller_leds(&ui, T, &f);
-	CHECK(f.play[0] == 255 && f.play[1] == 255 && f.play[2] > 0 && f.play[2] < 255 && f.play[3] == 0);
+	CHECK(f.play[3] == 255 && f.play[2] == 255 && f.play[1] > 0 && f.play[1] < 255 && f.play[0] == 0); /* fills bottom (play[3]) up */
 	/* gone after VOL_SHOW_MS */
 	hold(0, VOL_SHOW_MS + 16);
 	controller_leds(&ui, T, &f);
-	CHECK(!(f.play[0] == 255 && f.play[1] == 255 && f.play[2] > 0 && f.play[2] < 255));
-	/* mute: only LED 1 blinks dim */
+	CHECK(!(f.play[3] == 255 && f.play[2] == 255 && f.play[1] > 0 && f.play[1] < 255));
+	/* mute: only the bottom LED (play[3]) blinks dim */
 	engine_set_master(&eng, 1.0f / VOL_STEPS);
 	hold(B(BTN_VOLDN), 40); hold(0, 16);
 	CHECK(eng.cfg.master == 0.0f);
 	int seen_on = 0, others = 0;
 	for (int t = 0; t < 600; t += 8) {
 		controller_leds(&ui, T + (uint32_t)t, &f);
-		if (f.play[0]) seen_on = 1;
-		if (f.play[1] || f.play[2] || f.play[3]) others = 1;
+		if (f.play[3]) seen_on = 1;
+		if (f.play[0] || f.play[1] || f.play[2]) others = 1;
 	}
 	CHECK(seen_on && !others);
 }
@@ -784,9 +784,9 @@ static void test_preset_leds_flash_then_position_bar(void)
 		CHECK_MSG(flashes == 7, "flashes %d", flashes);
 	}
 	controller_leds(&ui, ui.preset_flash_until + 100, &f);
-	CHECK(f.play[0] == 255 && f.play[1] == 0 && f.play[3] == 0); /* first preset -> 1 LED */
+	CHECK(f.play[3] == 255 && f.play[2] == 0 && f.play[0] == 0); /* first preset -> 1 LED (the bottom one) */
 	controller_leds(&ui, ui.preset_flash_until + 1300, &f);
-	CHECK(f.play[0] == 255 && f.play[1] == 0);                      /* bar still on ~1.4 s */
+	CHECK(f.play[3] == 255 && f.play[2] == 0);                      /* bar still on ~1.4 s */
 	controller_leds(&ui, ui.preset_bar_until + 100, &f);
 	CHECK(f.play[0] == 0 && f.play[3] == 0); /* back to the level meter (silent) */
 	/* last preset -> 4 LEDs */
@@ -896,20 +896,20 @@ static void test_out_level_leds(void)
 	}
 	CHECK_MSG(flashes == 7, "flashes %d", flashes);
 	controller_leds(&ui, T + OUT_LEVEL_FLASH_MS + 100, &f);
-	CHECK(f.play[0] == 255 && f.play[1] == 255 && f.play[2] == 0 && f.play[3] == 0);
+	CHECK(f.play[3] == 255 && f.play[2] == 255 && f.play[1] == 0 && f.play[0] == 0); /* bottom-up */
 	controller_leds(&ui, T + OUT_LEVEL_BAR_MS + 100, &f);
 	CHECK(f.play[0] == 0 && f.play[1] == 0); /* back to the level meter (silent) */
 	controller_show_out_level(&ui, T, OUT_MODE_HP);
 	controller_leds(&ui, T + OUT_LEVEL_FLASH_MS + 100, &f);
-	CHECK(f.play[0] == 255 && f.play[1] == 0);
+	CHECK(f.play[3] == 255 && f.play[2] == 0);
 	controller_show_out_level(&ui, T, OUT_MODE_LINE);
 	controller_leds(&ui, T + OUT_LEVEL_FLASH_MS + 100, &f);
-	CHECK(f.play[0] == 255 && f.play[1] == 255 && f.play[2] == 255 && f.play[3] == 0);
+	CHECK(f.play[3] == 255 && f.play[2] == 255 && f.play[1] == 255 && f.play[0] == 0);
 	/* the volume bar from the two VOL presses does not hide the confirmation */
 	hold(B(BTN_VOLUP) | B(BTN_VOLDN), 40);
 	controller_show_out_level(&ui, T, OUT_MODE_HP);
 	controller_leds(&ui, T + OUT_LEVEL_FLASH_MS + 100, &f);
-	CHECK(f.play[0] == 255 && f.play[1] == 0 && f.play[2] == 0);
+	CHECK(f.play[3] == 255 && f.play[2] == 0 && f.play[1] == 0);
 	/* the next level in the cycle: Headphones -> Loud -> Line out -> Headphones */
 	CHECK(vol_next_out_mode(OUT_MODE_HP) == OUT_MODE_LOUD);
 	CHECK(vol_next_out_mode(OUT_MODE_LOUD) == OUT_MODE_LINE);

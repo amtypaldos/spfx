@@ -427,7 +427,7 @@ Line types (copy whole lines into your report):
   - After FN + FWD/REV: all four flash rapidly (7 flashes, 0.7 s; rc4+), then a **position bar** for 1.4 s:
     Dub Station 1 LED, Boom Bap 1, House 2, Lo-Fi Tape 2, Ambient 3, Clean 4.
   - After VOL+/VOL-: a **volume bar** for 1.2 s: each LED is a quarter of the range, fully lit,
-    partly lit (dimmer) or dark. At mute only LED 1 blinks dim.
+    partly lit (dimmer) or dark. At mute only the bottom LED blinks dim. Every bar on these LEDs (output meter, preset position, volume, jack-level confirmation) fills from the bottom LED up (before 2026.12.02 they filled from the top). Edit mode and the power-off fill are not bars and are unchanged.
   - Refused change (effect does not fit) or overload guard action: alternating pairs flash
     for 0.7 s.
   - Edit mode: one LED pulses slowly = the slot being edited.

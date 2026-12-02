@@ -107,7 +107,7 @@
 #define BLOCK_PCT_CYC(p) ((uint32_t)((uint64_t)BLK_FRAMES * CPU_HZ / FS_HZ * (p) / 100u))
 /* Overload guard limit, in % of the block period of ENGINE cycles, judged on the MEAN over
  * 32-block windows, 3 windows in a row (~128 ms), or 2 windows over 9/8 of it (95 % -> ~107 %);
- * auto-recovery after ~10 s calm (dsp/engine.h). Was 85 % until 2026.12.01. Raised to 95 % at
+ * auto-recovery after ~10 s calm (dsp/engine.h). Was 85 % before 2026.12.02. Raised to 95 % at
  * the owner's request: an unshed chain measured 78-83 % with window peaks to 90 % on the device,
  * above the old limit, and the owner heard no problem (docs/STATUS.md). */
 #define OVERLOAD_LIMIT_PCT 95u
