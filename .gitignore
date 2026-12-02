@@ -6,3 +6,4 @@ flash-ready/
 upstream/
 .claude/settings.local.json
 .claude/worktrees/
+.envrc

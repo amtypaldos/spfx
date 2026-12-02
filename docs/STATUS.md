@@ -2,14 +2,37 @@
 
 Evidence key: **[HW]** observed on the owner's SP-1 (owner-run; see the hardware log). **[HOST]** verified by automated tests on a development Mac. **[SRC]** from upstream source/docs or our own build output. **[UNTESTED]** built but never run. **[TODO]** not started. **[HW, owner report]** is the owner's summary by chat, with no console log or itemised results recorded.
 
-**Current state (2026-11-25):** the newest release is `v2026.11.25.2` (GitHub pre-release, NOT RUN ON HARDWARE: adds the
-VOL+/VOL- hold for the jack level). The owner report below is for `v2026.11.25`: the integrated
+**Current state (2026-12-01):** the next release is `2026.12.01` (not yet tagged or published): 2026.11.25.2 plus engine CPU savings,
+effects at wet 0 stop running, and the device announcing a build id. Owner report (2026-12-01, by chat) on the build before the version bump:
+"looks like it's working as expected" [HW, owner report]; no console log yet. The newest published release is `v2026.11.25.2` (adds the VOL+/VOL- hold for the jack level). Owner report
+(2026-12-01, by chat): "this works REALLY WELL now" on `sp1fx-2026.11.25.2` [HW, owner report]: no console log, nothing itemised,
+and it is not stated whether the jack-level hold itself was exercised. The earlier owner report is for `v2026.11.25`: the integrated
 firmware (that image) and the companion work decently well, with some minor bugs that are not yet itemised
 [HW, owner report]. Not covered by that report and unchanged: sync with external gear (not separately confirmed),
 image B (USB audio return to host, a separate bring-up image), Windows (expected not to work), and every calculated or
 uncalibrated value (jack levels, battery %, declared effect CPU costs).
 
-## 2026.11.25.2 (newest, pre-release) -- NOT RUN ON HARDWARE
+## 2026.12.01 (unreleased): effects at wet 0 stop running, engine CPU savings, build id [HOST]; owner: works as expected [HW, owner report]
+
+Source: `firmware/dsp/engine.c` `process_chunk` (`WET_SILENT`, `SILENT_RAMP_MS`). Before, a slot whose fader (wet) was at 0 still ran
+fully (same CPU, output times 0) and the overload guard could shed slots nobody could hear. Now a slot with wet below 0.002 is treated
+like a bypassed one for the tail/skip logic, in both mix modes (insert and send):
+- The wet level ramps to 0 with the existing mix ramp. The tail countdown is capped to 100 ms (12 time constants of the 8 ms ramp),
+  so long reverb/delay tails are not kept running for nothing: at wet 0 they could not be heard.
+- Then the effect is reset and skipped (no CPU), exactly as after a bypass.
+- Raising the fader again (>= 0.002) re-activates it: it **restarts from its reset state** and fades in from silence, like a bypass
+  toggle. Behaviour note: an effect at wet 0 for more than ~100 ms loses its internal state (delay/reverb contents, LFO phase).
+  One-block dips of the fader to 0 do not reset it.
+- Overload guard: a skipped slot has `active == 0`, so it is never chosen as the "most expensive running slot" and not shed.
+- Unchanged: descriptors, protocol, LEDs and companion (effect still shows as on), bypass, global bypass, forced bypass, shed fade,
+  the fully-wet in-place fast path.
+- Tests (host, simulated engine): `test_zero_wet_insert_stops`, `test_zero_wet_send_stops`, `test_zero_wet_noise_no_thrash`,
+  `test_zero_wet_not_shed` in `tests/test_engine.c`; they fail with the threshold set to 0. Firmware builds, check_image PASS.
+  No hardware run, no measured CPU saving.
+
+## 2026.11.25.2 (newest) -- run on hardware, owner report only
+
+Owner report 2026-12-01: works "really well" [HW, owner report]; no console log, not itemised. Items below marked [HOST] were not individually confirmed on hardware.
 
 `sp1fx-2026.11.25.2.bin`, SHA-256 `82eda0052c157e5242497d4d62065a6aaa6c6ab2c4c27f7059dc112e969ad0b8`,
 154,364 B, check PASS, reproducible, 0 warnings; host suites pass, companion 63/63.

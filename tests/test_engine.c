@@ -315,6 +315,157 @@ static void test_set_order(void)
 	CHECK(diff > 1.0);
 }
 
+/* ---- slots with wet ~ 0 are not run (HOST tests, simulated engine) ---- */
+
+/* one 64-frame block of a sine (phase carried in *ph) through the engine; returns max |step| and
+ * writes the output into o (optional) */
+static float sine_block(float *ph, float *prev, float *o)
+{
+	float l[64], r[64], ms = 0.0f;
+	for (int i = 0; i < 64; i++) { l[i] = r[i] = 0.3f * sinf(*ph); *ph += 2.0f * FX_PI * 200.0f / SR; }
+	engine_process(&eng, l, r, l, r, 64);
+	for (int i = 0; i < 64; i++) {
+		float st = fabsf(l[i] - *prev);
+		if (st > ms) ms = st;
+		*prev = l[i];
+		if (o) o[i] = l[i];
+	}
+	return ms;
+}
+
+static void test_zero_wet_insert_stops(void)
+{
+	fresh(850);
+	CHECK(engine_assign(&eng, 0, FX_FILTER) == ENG_OK);
+	engine_set_bypass(&eng, 0, 0);
+	engine_set_wet(&eng, 0, 1.0f);
+	float ph = 0, prev = 0;
+	for (int b = 0; b < 400; b++) sine_block(&ph, &prev, 0);
+	CHECK(eng.active[0] == 1);
+	/* fader to zero: the ramp finishes while it still runs, then it stops */
+	engine_set_wet(&eng, 0, 0.0f);
+	float ms = 0;
+	for (int b = 0; b < 90; b++) { float s = sine_block(&ph, &prev, 0); if (s > ms) ms = s; }  /* 120 ms */
+	CHECK_MSG(ms < 0.05f, "step while fading to wet 0: %g", ms);
+	CHECK(eng.active[0] == 0 && eng.tail_rem[0] == 0);
+	CHECK(eng.mix_cur[0] == 0.0f && eng.in_cur[0] == 0.0f);
+	/* stopped: output is exactly the dry signal (nothing processes it) */
+	float o[64], ph2 = ph;
+	float l[64], r[64];
+	for (int i = 0; i < 64; i++) { l[i] = r[i] = 0.3f * sinf(ph2); ph2 += 2.0f * FX_PI * 200.0f / SR; }
+	float dry[64];
+	memcpy(dry, l, sizeof dry);
+	engine_process(&eng, l, r, o, r, 64);
+	double md = 0;
+	for (int i = 0; i < 64; i++) md = fmax(md, fabs(o[i] - dry[i]));
+	CHECK_MSG(md < 1e-6, "stopped slot changes the signal by %g", md);
+	CHECK(eng.active[0] == 0);
+	/* stays stopped for a long while */
+	for (int b = 0; b < 2000; b++) sine_block(&ph, &prev, 0);
+	CHECK(eng.active[0] == 0);
+
+	/* fader up again: runs, fades in from silence (no step beyond the sine's own, plus ramp) */
+	engine_set_wet(&eng, 0, 1.0f);
+	ms = 0;
+	float first[64];
+	float s0 = sine_block(&ph, &prev, first);
+	ms = s0;
+	CHECK(eng.active[0] == 1);
+	for (int b = 0; b < 200; b++) { float s = sine_block(&ph, &prev, 0); if (s > ms) ms = s; }
+	CHECK_MSG(ms < 0.05f, "step while fading in from wet 0: %g", ms);
+	CHECK(eng.mix_cur[0] > 0.99f);
+}
+
+static void test_zero_wet_send_stops(void)
+{
+	fresh(850);
+	CHECK(engine_assign(&eng, 0, FX_REVERB) == ENG_OK);
+	engine_set_bypass(&eng, 0, 0);
+	engine_set_wet(&eng, 0, 1.0f);
+	float ph = 0, prev = 0;
+	for (int b = 0; b < 400; b++) sine_block(&ph, &prev, 0);
+	CHECK(eng.active[0] == 1);
+	CHECK(eng.tail_rem[0] > 48000u / 2);   /* the reverb's own tail is long */
+	engine_set_wet(&eng, 0, 0.0f);
+	float ms = 0;
+	for (int b = 0; b < 40; b++) { float s = sine_block(&ph, &prev, 0); if (s > ms) ms = s; }
+	CHECK_MSG(ms < 0.05f, "step while fading a send to wet 0: %g", ms);
+	/* ~100 ms of ramp, nowhere near the reverb tail (40 blocks = 53 ms: still running) */
+	for (int b = 0; b < 40; b++) { float s = sine_block(&ph, &prev, 0); if (s > ms) ms = s; }
+	CHECK(eng.active[0] == 0);
+	CHECK_MSG(ms < 0.05f, "step at the stop of a send at wet 0: %g", ms);
+	engine_set_wet(&eng, 0, 0.8f);
+	ms = 0;
+	for (int b = 0; b < 400; b++) { float s = sine_block(&ph, &prev, 0); if (s > ms) ms = s; }
+	CHECK(eng.active[0] == 1);
+	CHECK_MSG(ms < 0.05f, "step while fading a send in from wet 0: %g", ms);
+	/* the reverb really restarted from a reset state: with the input off, nothing rings that was
+	 * stored before the stop (wet back to 0 only after silence input: the tail is short) */
+}
+
+static void test_zero_wet_noise_no_thrash(void)
+{
+	fresh(850);
+	CHECK(engine_assign(&eng, 0, FX_FILTER) == ENG_OK);
+	engine_set_bypass(&eng, 0, 0);
+	float ph = 0, prev = 0;
+	/* wet wobbling below the threshold: stops and stays stopped */
+	engine_set_wet(&eng, 0, 0.5f);
+	for (int b = 0; b < 200; b++) sine_block(&ph, &prev, 0);
+	for (int b = 0; b < 100; b++) { engine_set_wet(&eng, 0, (b & 1) ? 0.0f : 0.0015f); sine_block(&ph, &prev, 0); }
+	CHECK(eng.active[0] == 0);
+	int flips = 0, last = eng.active[0];
+	for (int b = 0; b < 1000; b++) {
+		engine_set_wet(&eng, 0, (b % 3) ? 0.0f : 0.0019f);
+		sine_block(&ph, &prev, 0);
+		if (eng.active[0] != last) { flips++; last = eng.active[0]; }
+	}
+	CHECK_MSG(flips == 0, "active flipped %d times with sub-threshold wet noise", flips);
+	/* wet dipping to ~0 for one block at a time while mostly up: never stopped, never reset */
+	engine_set_wet(&eng, 0, 0.5f);
+	for (int b = 0; b < 100; b++) sine_block(&ph, &prev, 0);
+	int off = 0;
+	for (int b = 0; b < 2000; b++) {
+		engine_set_wet(&eng, 0, (b % 4 == 0) ? 0.0f : 0.5f);
+		sine_block(&ph, &prev, 0);
+		if (!eng.active[0]) off++;
+	}
+	CHECK_MSG(off == 0, "slot stopped %d times on one-block dips to 0", off);
+	/* just above the threshold is a normal enabled slot */
+	engine_set_wet(&eng, 0, 0.0025f);
+	for (int b = 0; b < 4000; b++) sine_block(&ph, &prev, 0);
+	CHECK(eng.active[0] == 1);
+}
+
+static void test_zero_wet_not_shed(void)
+{
+	fresh(0xFFFFFFFFu);
+	engine_config_t c;
+	engine_config_default(&c);
+	c.fx_id[0] = FX_FILTER; c.fx_id[1] = FX_REVERB; c.fx_id[2] = FX_TREMOLO; c.fx_id[3] = FX_NONE;
+	for (int s = 0; s < 4; s++) { c.bypass[s] = 0; c.wet[s] = 0.5f; }
+	c.wet[1] = 0.0f; /* the most expensive effect is silent */
+	engine_post_config(&eng, &c);
+	run_noise(48000, 0.3f, 0, 0, 0);
+	CHECK(eng.active[0] == 1 && eng.active[1] == 0 && eng.active[2] == 1);
+	CHECK(eng.overload_n != 0);
+	int acts = 0;
+	while (eng.diag.forced_bypass == 0 && acts < 10) {
+		CHECK(engine_overload_shed_now(&eng) == 1);
+		acts++;
+		run_noise(2000, 0.3f, 0, 0, 0);
+		CHECK((eng.diag.shed_mask & 2u) == 0);
+	}
+	/* two running slots shed (not three), then forced bypass */
+	CHECK_MSG(eng.diag.overload_sheds == 2 && eng.diag.overload_forced == 1,
+		  "sheds %u forced %u", (unsigned)eng.diag.overload_sheds, (unsigned)eng.diag.overload_forced);
+	/* recovery switches back only the slots that were shed */
+	engine_overload_clear(&eng);
+	run_noise(4000, 0.3f, 0, 0, 0);
+	CHECK(eng.diag.shed_mask == 0);
+	CHECK(eng.active[0] == 1 && eng.active[1] == 0 && eng.active[2] == 1);
+}
+
 int main(void)
 {
 	RUN(test_wet_dry_and_bypass);
@@ -328,5 +479,9 @@ int main(void)
 	RUN(test_tail_after_bypass);
 	RUN(test_config_sanitize_and_apply);
 	RUN(test_set_order);
+	RUN(test_zero_wet_insert_stops);
+	RUN(test_zero_wet_send_stops);
+	RUN(test_zero_wet_noise_no_thrash);
+	RUN(test_zero_wet_not_shed);
 	T_DONE();
 }
