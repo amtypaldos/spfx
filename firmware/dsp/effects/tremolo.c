@@ -13,8 +13,8 @@ typedef struct {
 } trem_t;
 
 static const fx_param_desc P[4] = {
-	{"Rate", "Hz", 0.1f, 20.0f, 4.5f, FX_SCALE_LOG, 0},
-	{"Depth", "%", 0.0f, 100.0f, 60.0f, FX_SCALE_LIN, 0},
+	{"Rate", "Hz", 0.1f, 20.0f, 5.0f, FX_SCALE_LOG, 0},
+	{"Depth", "%", 0.0f, 100.0f, 90.0f, FX_SCALE_LIN, 0},
 	{"Waveform", "", 0.0f, 3.0f, 0.0f, FX_SCALE_STEP, "Sine,Triangle,Square,Ramp"},
 	{"Stereo phase", "deg", 0.0f, 180.0f, 0.0f, FX_SCALE_LIN, 0},
 };

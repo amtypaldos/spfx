@@ -23,10 +23,10 @@ typedef struct {
 } tw_t;
 
 static const fx_param_desc P[4] = {
-	{"Wow depth", "%", 0.0f, 100.0f, 35.0f, FX_SCALE_LIN, 0},
-	{"Flutter depth", "%", 0.0f, 100.0f, 25.0f, FX_SCALE_LIN, 0},
-	{"Rate", "Hz", 0.2f, 3.0f, 0.6f, FX_SCALE_LOG, 0},
-	{"Noise", "%", 0.0f, 100.0f, 15.0f, FX_SCALE_LIN, 0},
+	{"Wow depth", "%", 0.0f, 100.0f, 60.0f, FX_SCALE_LIN, 0},
+	{"Flutter depth", "%", 0.0f, 100.0f, 35.0f, FX_SCALE_LIN, 0},
+	{"Rate", "Hz", 0.2f, 3.0f, 0.8f, FX_SCALE_LOG, 0},
+	{"Noise", "%", 0.0f, 100.0f, 20.0f, FX_SCALE_LIN, 0},
 };
 
 static void update(tw_t *s)

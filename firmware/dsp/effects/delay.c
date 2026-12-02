@@ -18,10 +18,10 @@ typedef struct {
 } delay_t;
 
 static const fx_param_desc P[4] = {
-	{"Time", "ms", 20.0f, (float)MAX_MS, 250.0f, FX_SCALE_LOG, 0},
-	{"Feedback", "%", 0.0f, 95.0f, 40.0f, FX_SCALE_LIN, 0},
-	{"Damping", "%", 0.0f, 100.0f, 40.0f, FX_SCALE_LIN, 0},
-	{"Stereo width", "%", 0.0f, 100.0f, 50.0f, FX_SCALE_LIN, 0},
+	{"Time", "ms", 20.0f, (float)MAX_MS, 375.0f, FX_SCALE_LOG, 0},
+	{"Feedback", "%", 0.0f, 95.0f, 50.0f, FX_SCALE_LIN, 0},
+	{"Damping", "%", 0.0f, 100.0f, 45.0f, FX_SCALE_LIN, 0},
+	{"Stereo width", "%", 0.0f, 100.0f, 60.0f, FX_SCALE_LIN, 0},
 };
 
 static void update(delay_t *s)

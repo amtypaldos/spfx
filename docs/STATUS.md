@@ -33,6 +33,58 @@ so a chain that never calms still saves; above 85 % it never starts (as before).
 come up to 20 s later than before under heavy load; power-off and the companion's SAVE_NOW still save at once. Check next: `ovr=` should not
 jump at a save.
 
+## Effect default parameters made audible (branch `effect-defaults`, unreleased) [HOST] -- NOT RUN ON HARDWARE
+
+Owner feedback: the defaults were "super conservative" and several effects "do nothing unless the settings are adjusted".
+Only the `def` values of the descriptors changed (`firmware/dsp/effects/*.c`) and the same values in `companion/data/fx_table.json`
+(the companion's fallback table, the mock device, and the source of `tests/golden_frames.h`, which was regenerated with
+`node tests/gen_golden.mjs`: it carries the FX_DESC defaults and nothing else changed in it). No algorithm, param count/order/range,
+memory, declared `cpu_cycles` or engine default (slot wet stays 0.5, master 0.75, all slots bypassed at boot) changed. Factory presets
+store normalised values, so they are unaffected (`presets/gen_presets_h.mjs` output is byte-identical).
+
+**Saved settings:** defaults only apply where nothing is stored: a fresh device, FACTORY_RESET, safe boot, or an effect/slot the stored record
+did not know. A stored configuration keeps its remembered per-slot, per-effect parameters (`store_decode`), so an existing device only hears the
+new defaults after FACTORY_RESET; the companion's "reset slot parameters" button uses the table defaults as well. No migration (none is trivial, and
+overwriting a user's settings is worse than keeping an old default).
+
+Evidence: [HOST] offline render of a 4 s stereo test signal (kick every 0.5 s, snare, hats, sustained 110 Hz saw, peak ~0.9, rms about -13 dBFS)
+through each effect's `process()` at its defaults, then mixed as the engine mixes it at the default wet 0.5 (crossfade: `dry*(1-w)+fx*w`;
+send: `dry+fx*w`). Harness and numbers are scratch tools (not committed); it is a model of what the DSP does, not a listening test.
+Columns: **resid** = rms of (mix - dry) relative to dry, dB (0 = the effect changes as much as the whole signal; below about -15 dB the change is small);
+**level** = rms change of the wet-0.5 mix; **hi** = change of energy above 2 kHz (2-8 kHz / above 8 kHz); **dyn** = kick-window vs gap level change.
+
+| effect | param | before | after |
+|---|---|---|---|
+| Filter (low-pass default) | Cutoff / Resonance / Drive / Type | 1500 Hz / 40 % / 0 % / Low-pass | 900 Hz / 50 % / 0 % / Low-pass |
+| Chorus | Rate / Depth / Feedback / Stereo width | 0.8 Hz / 50 % / 0 % / 70 % | 1.0 Hz / 65 % / 10 % / 80 % |
+| Delay | Time / Feedback / Damping / Stereo width | 250 ms / 40 % / 40 % / 50 % | 375 ms (dotted 8th at 120 BPM) / 50 % / 45 % / 60 % |
+| Reverb | Decay / Size / Damping / Pre-delay | 2.5 s / 50 % / 50 % / 15 ms | 3.5 s / 65 % / 45 % / 20 ms |
+| Saturation | Drive / Tone / Bias / Output gain | 35 % / 70 % / 0 / 0 dB | 55 % / 65 % / 0 / -5 dB |
+| Flanger | Rate / Depth / Feedback / Base delay | 0.25 Hz / 70 % / 50 % / 1.5 ms | 0.3 Hz / 85 % / 60 % / 2.0 ms |
+| Bitcrusher | Bit depth / Sample rate / Tone / Output gain | 8 bit / 12000 Hz / 70 % / 0 dB | 5 bit / 6000 Hz / 75 % / 0 dB |
+| Tremolo | Rate / Depth / Waveform / Stereo phase | 4.5 Hz / 60 % / Sine / 0 | 5.0 Hz / 90 % / Sine / 0 |
+| Compressor | Threshold / Ratio / Attack / Release | -18 dB / 4:1 / 8 ms / 160 ms | -24 dB / 6:1 / 5 ms / 150 ms |
+| Tape wobble | Wow / Flutter / Rate / Noise | 35 % / 25 % / 0.6 Hz / 15 % | 60 % / 35 % / 0.8 Hz / 20 % |
+
+| effect | what the render showed (before -> after, wet 0.5) | verdict |
+|---|---|---|
+| Bitcrusher | resid -17.0 -> -15.2 dB (full wet -11.0 -> -8.6 dB); 8 bit / 12 kHz left 2-8 kHz at -1.3 dB: almost inaudible | worst offender; now 5 bit, 6 kHz: audible grit, level unchanged |
+| Saturation | level **+2.2 dB louder** (full wet +4.1 dB) -> -0.05 dB (+0.3 dB); resid -9.2 -> -13.1 dB, crest -3.8 -> -3.6 dB, dyn -1.7 -> -3.3 dB | was a loudness boost, not a character; more drive, output trimmed so it is level neutral |
+| Compressor | dyn -2.8 -> -3.4 dB; level **+0.5 dB** (full +1.1 dB) -> -0.65 dB (-1.1 dB) | gentle before and slightly louder (the auto makeup is `-0.5*thr*(1-1/ratio)` and also lifts everything below the threshold); now more gain reduction and quieter. Peaks still exceed the input peak by up to ~2 dB for fast transients (algorithm, not changed) |
+| Tremolo | resid -14.1 -> -11.0 dB; level -1.5 -> -2.2 dB | wet 0.5 crossfade halves the depth, so depth 60 % was a 30 % wobble; level is lower, never higher |
+| Filter | 2-8 kHz -7.2 -> -6.6 dB, resid -16.3 -> -14.9 dB | already audible; small change (lower cutoff, a little more resonance) |
+| Chorus | modulation +-3.0 ms at 0.8 Hz = peak pitch deviation 26 cents -> +-3.9 ms at 1.0 Hz = 42 cents (computed from the source formulas, not measured) | already audible; more movement and width |
+| Flanger | sweep +-0.95 ms -> +-1.5 ms; level +2.85 -> +2.87 dB at full wet (resonance), mix -0.2 -> -0.7 dB | already audible; deeper comb sweep |
+| Tape wobble | wow+flutter peak pitch deviation 8 + 6 = 14 cents -> 18 + 11 = 29 cents (computed); noise -64 dBFS at 20 % | already audible, now more tape-like |
+| Delay | echo spacing 250 -> 375 ms, mix level -0.10 -> +0.46 dB; dyn -2.0 -> -3.2 dB | already audible; slightly more repeats (a send effect adds signal by design) |
+| Reverb | mix level +1.5 -> +0.6 dB, resid -5.7 -> -6.0 dB | already audible; longer, bigger tail, quieter overall |
+
+Worst offenders (settings that did almost nothing at wet 0.5): Bitcrusher, Compressor, Tremolo, Filter; Saturation was mostly a level change.
+No default raises the output level at the default wet: every level figure above is lower or within +0.5 dB (send effects Delay +0.46 dB, by design).
+
+Checks: `make clean && make` 0 warnings; `make test` ALL TEST BINARIES PASSED (only `tests/golden_frames.h` regenerated, because it hard-codes the
+table defaults from `companion/data/fx_table.json`); `node --test companion/tests/*.test.mjs` 64/64; firmware build and `check_image` below.
+
 ## 2026.12.01 (unreleased): effects at wet 0 stop running, engine CPU savings, build id [HOST]; owner: works as expected [HW, owner report]
 
 Source: `firmware/dsp/engine.c` `process_chunk` (`WET_SILENT`, `SILENT_RAMP_MS`). Before, a slot whose fader (wet) was at 0 still ran

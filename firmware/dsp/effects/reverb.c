@@ -55,10 +55,10 @@ typedef struct {
 } rev_t;
 
 static const fx_param_desc P[4] = {
-	{"Decay", "s", 0.3f, 12.0f, 2.5f, FX_SCALE_LOG, 0},
-	{"Size", "%", 0.0f, 100.0f, 50.0f, FX_SCALE_LIN, 0},
-	{"Damping", "%", 0.0f, 100.0f, 50.0f, FX_SCALE_LIN, 0},
-	{"Pre-delay", "ms", 0.0f, 100.0f, 15.0f, FX_SCALE_LIN, 0},
+	{"Decay", "s", 0.3f, 12.0f, 3.5f, FX_SCALE_LOG, 0},
+	{"Size", "%", 0.0f, 100.0f, 65.0f, FX_SCALE_LIN, 0},
+	{"Damping", "%", 0.0f, 100.0f, 45.0f, FX_SCALE_LIN, 0},
+	{"Pre-delay", "ms", 0.0f, 100.0f, 20.0f, FX_SCALE_LIN, 0},
 };
 
 static const uint32_t caps[NL] = {CAP0, CAP1, CAP2, CAP3};

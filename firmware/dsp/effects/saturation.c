@@ -13,10 +13,10 @@ typedef struct {
 } sat_t;
 
 static const fx_param_desc P[4] = {
-	{"Drive", "%", 0.0f, 100.0f, 35.0f, FX_SCALE_LIN, 0},
-	{"Tone", "%", 0.0f, 100.0f, 70.0f, FX_SCALE_LIN, 0},
+	{"Drive", "%", 0.0f, 100.0f, 55.0f, FX_SCALE_LIN, 0},
+	{"Tone", "%", 0.0f, 100.0f, 65.0f, FX_SCALE_LIN, 0},
 	{"Bias", "", -0.3f, 0.3f, 0.0f, FX_SCALE_LIN, 0},
-	{"Output gain", "dB", -12.0f, 6.0f, 0.0f, FX_SCALE_LIN, 0},
+	{"Output gain", "dB", -12.0f, 6.0f, -5.0f, FX_SCALE_LIN, 0},
 };
 
 static void update(sat_t *s)

@@ -14,10 +14,10 @@ typedef struct {
 } comp_t;
 
 static const fx_param_desc P[4] = {
-	{"Threshold", "dB", -40.0f, 0.0f, -18.0f, FX_SCALE_LIN, 0},
-	{"Ratio", ":1", 1.0f, 20.0f, 4.0f, FX_SCALE_LOG, 0},
-	{"Attack", "ms", 0.5f, 80.0f, 8.0f, FX_SCALE_LOG, 0},
-	{"Release", "ms", 20.0f, 1000.0f, 160.0f, FX_SCALE_LOG, 0},
+	{"Threshold", "dB", -40.0f, 0.0f, -24.0f, FX_SCALE_LIN, 0},
+	{"Ratio", ":1", 1.0f, 20.0f, 6.0f, FX_SCALE_LOG, 0},
+	{"Attack", "ms", 0.5f, 80.0f, 5.0f, FX_SCALE_LOG, 0},
+	{"Release", "ms", 20.0f, 1000.0f, 150.0f, FX_SCALE_LOG, 0},
 };
 
 #define DB_PER_LOG2 6.0206f
