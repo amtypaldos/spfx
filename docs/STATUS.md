@@ -10,6 +10,24 @@ firmware (that image) and the companion work decently well, with some minor bugs
 image B (USB audio return to host, a separate bring-up image), Windows (expected not to work), and every calculated or
 uncalibrated value (jack levels, battery %, declared effect CPU costs).
 
+## Unreleased: effects at wet 0 stop running [HOST], NOT RUN ON HARDWARE
+
+Source: `firmware/dsp/engine.c` `process_chunk` (`WET_SILENT`, `SILENT_RAMP_MS`). Before, a slot whose fader (wet) was at 0 still ran
+fully (same CPU, output times 0) and the overload guard could shed slots nobody could hear. Now a slot with wet below 0.002 is treated
+like a bypassed one for the tail/skip logic, in both mix modes (insert and send):
+- The wet level ramps to 0 with the existing mix ramp. The tail countdown is capped to 100 ms (12 time constants of the 8 ms ramp),
+  so long reverb/delay tails are not kept running for nothing: at wet 0 they could not be heard.
+- Then the effect is reset and skipped (no CPU), exactly as after a bypass.
+- Raising the fader again (>= 0.002) re-activates it: it **restarts from its reset state** and fades in from silence, like a bypass
+  toggle. Behaviour note: an effect at wet 0 for more than ~100 ms loses its internal state (delay/reverb contents, LFO phase).
+  One-block dips of the fader to 0 do not reset it.
+- Overload guard: a skipped slot has `active == 0`, so it is never chosen as the "most expensive running slot" and not shed.
+- Unchanged: descriptors, protocol, LEDs and companion (effect still shows as on), bypass, global bypass, forced bypass, shed fade,
+  the fully-wet in-place fast path.
+- Tests (host, simulated engine): `test_zero_wet_insert_stops`, `test_zero_wet_send_stops`, `test_zero_wet_noise_no_thrash`,
+  `test_zero_wet_not_shed` in `tests/test_engine.c`; they fail with the threshold set to 0. Firmware builds, check_image PASS.
+  No hardware run, no measured CPU saving.
+
 ## 2026.11.25.2 (newest) -- run on hardware, owner report only
 
 Owner report 2026-12-01: works "really well" [HW, owner report]; no console log, not itemised. Items below marked [HOST] were not individually confirmed on hardware.

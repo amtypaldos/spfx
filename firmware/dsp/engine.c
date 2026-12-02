@@ -609,6 +609,15 @@ static float master_gain(float v)
  * that wide; 5e-4 of a gain is a -66 dBFS step on a full-scale signal (inaudible). */
 #define SNAP 5e-4f
 
+/* A slot whose wet level is below this is treated as off (not enabled): it fades out with the
+ * normal mix ramp, then stops costing CPU until the fader comes back up. The margin rides out
+ * fader/ADC noise around zero; 0.002 is -54 dB of the wet path. */
+#define WET_SILENT 0.002f
+/* While the wet level is silent only the mix ramp-down has to finish (k_mix time constant 8 ms:
+ * 100 ms is 12 time constants, residue below 1e-5). The effect's own decay is inaudible at wet 0,
+ * so a long reverb/delay tail is cut to this instead of running for seconds for nothing. */
+#define SILENT_RAMP_MS 100u
+
 static void process_chunk(engine_t *e, float *L, float *R, int n)
 {
 	float wl[FX_MAX_BLOCK], wr[FX_MAX_BLOCK];
@@ -620,12 +629,15 @@ static void process_chunk(engine_t *e, float *L, float *R, int n)
 		if (!d || e->live_id[s] == FX_NONE) continue;
 
 		int shed = e->shed[s];
-		int enabled = !e->run.bypass[s] && !e->run.global_bypass && !e->forced_bypass && shed != 2;
+		int silent = e->run.wet[s] < WET_SILENT;
+		int enabled = !e->run.bypass[s] && !e->run.global_bypass && !e->forced_bypass && shed != 2 && !silent;
 		int send = d->mix_mode == FX_MIX_SEND;
 		uint32_t tail_len = (uint32_t)(((d->tail_ms > 60u ? d->tail_ms : 60u) * e->sr) / 1000.0f);
 
+		uint32_t ramp_len = (uint32_t)((SILENT_RAMP_MS * e->sr) / 1000.0f);
 		if (enabled) e->tail_rem[s] = tail_len;
-		else if (e->tail_rem[s] > 0) e->tail_rem[s] = e->tail_rem[s] > (uint32_t)n ? e->tail_rem[s] - (uint32_t)n : 0;
+		else if (silent && e->tail_rem[s] > ramp_len) e->tail_rem[s] = ramp_len; /* then counts down below */
+		if (!enabled && e->tail_rem[s] > 0) e->tail_rem[s] = e->tail_rem[s] > (uint32_t)n ? e->tail_rem[s] - (uint32_t)n : 0;
 		if (shed == 2 || e->forced_bypass) e->tail_rem[s] = 0; /* overload: no tails either */
 
 		if (!enabled && e->tail_rem[s] == 0) {
@@ -637,7 +649,7 @@ static void process_chunk(engine_t *e, float *L, float *R, int n)
 		e->active[s] = 1;
 		push_params(e, s, d);
 
-		float mix_t = e->run.global_bypass ? 0.0f : (send ? e->run.wet[s] : (enabled ? e->run.wet[s] : 0.0f));
+		float mix_t = (e->run.global_bypass || silent) ? 0.0f : (send ? e->run.wet[s] : (enabled ? e->run.wet[s] : 0.0f));
 		float in_t = (send ? (enabled ? 1.0f : 0.0f) : 1.0f);
 		float mc = e->mix_cur[s], ic = e->in_cur[s];
 
