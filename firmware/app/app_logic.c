@@ -60,6 +60,20 @@ void saveev_event(saveev_t *s, uint32_t now)
 	s->event_ms = now; /* a burst coalesces: the settle time counts from the last event */
 }
 
+int save_load_gate(uint32_t *wait_since, uint32_t now, int wanted, int calm, int ok)
+{
+	if (!wanted || calm) {
+		*wait_since = 0;
+		return calm ? 1 : 0;
+	}
+	if (*wait_since == 0) *wait_since = now ? now : 1u;
+	if (ok && now - *wait_since >= SAVE_LOAD_DEFER_MS) {
+		*wait_since = 0;
+		return 1;
+	}
+	return 0;
+}
+
 int saveev_due(saveev_t *s, uint32_t now, int load_ok)
 {
 	if (!s->dirty) return 0;

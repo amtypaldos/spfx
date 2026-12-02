@@ -107,14 +107,17 @@
 #define BLOCK_PCT_CYC(p) ((uint32_t)((uint64_t)BLK_FRAMES * CPU_HZ / FS_HZ * (p) / 100u))
 /* Overload guard limit, in % of the block period of ENGINE cycles, judged on the MEAN over
  * 32-block windows, 3 windows in a row (~128 ms), or 2 windows over 9/8 of it (95 % -> ~107 %);
- * auto-recovery after ~10 s calm (dsp/engine.h). Was 85 % until 2026.12.01. EXPERIMENT: raised
- * to 95 % at the owner's request after an unshed chain measured 78-79 % with window peaks over
- * 85 % and no audible problem reported; the USB under/overrun counters decide whether it holds. */
+ * auto-recovery after ~10 s calm (dsp/engine.h). Was 85 % until 2026.12.01. Raised to 95 % at
+ * the owner's request: an unshed chain measured 78-83 % with window peaks to 90 % on the device,
+ * above the old limit, and the owner heard no problem (docs/STATUS.md). */
 #define OVERLOAD_LIMIT_PCT 95u
 #define OVERLOAD_LIMIT_CYC BLOCK_PCT_CYC(OVERLOAD_LIMIT_PCT)
-/* Reference load: the spk>85 counter and the flash-write deferral (load_ok) keep 85 % on purpose:
- * a flash erase stalls the CPU on this chip, so saves must not start in the 85..95 % zone. */
+/* Reference load: the spk>85 counter and the flash-write ceiling (load_ok) keep 85 % on purpose:
+ * a flash write stalls the CPU on this chip, so saves must not start in the 85..95 % zone.
+ * Saves also prefer a calm moment (STORE_CALM_PCT): see save_load_gate (app_logic.h). */
 #define LOAD_REF_CYC BLOCK_PCT_CYC(85u)
+#define STORE_CALM_PCT 70u
+#define STORE_CALM_CYC BLOCK_PCT_CYC(STORE_CALM_PCT)
 /* Quiet = 1.5 s of blocks with input and output below -66 dBFS (app_logic.h). */
 #define QUIET_BLOCKS     1125u
 
@@ -1143,6 +1146,14 @@ static bool load_ok(void)
 	       eng.diag.shed_mask == 0u && !eng.diag.forced_bypass;
 }
 
+/* Calm enough to start a flash write at once (below STORE_CALM_PCT); load_ok() is the ceiling. */
+static bool load_calm(void)
+{
+	return load_ok() && eng.diag.ovl_last_mean <= STORE_CALM_CYC;
+}
+
+static uint32_t g_save_wait_since;
+
 static void storage_tick(uint32_t now)
 {
 	if (!store_ok || safe_boot) {
@@ -1166,7 +1177,9 @@ static void storage_tick(uint32_t now)
 		}
 		return;
 	}
-	const int due = saveev_due(&sev, now, load_ok() ? 1 : 0);
+	const int wanted = saveev_due(&sev, now, 1);   /* a pure query */
+	const int due = saveev_due(&sev, now,
+				   save_load_gate(&g_save_wait_since, now, wanted, load_calm(), load_ok()));
 	/* "quiet" for the scheduler = an erase is allowed: silent audio AND no USB cable (rc2) */
 	const int quiet = quiet_ok(&g_quiet, QUIET_BLOCKS) && engine_config_settled(&eng) &&
 			  !usb_vbus();

@@ -68,6 +68,16 @@ void saveev_event(saveev_t *s, uint32_t now_ms);          /* also marks dirty */
 int saveev_due(saveev_t *s, uint32_t now_ms, int load_ok); /* 1: start a save now */
 void saveev_saved(saveev_t *s, uint32_t now_ms);           /* a save completed (any path) */
 
+/* Two-tier load gate for saves. A flash write stalls the CPU, so a save that starts while the
+ * audio load is high can overrun the USB ring (a dropout of tens of ms; measured: one save at
+ * ~80 % load dropped ~50 ms). `calm` (load well below the guard limit) lets a save start at
+ * once; `ok` (under the old 85 % limit) lets it start only after it has been held back for
+ * SAVE_LOAD_DEFER_MS, so a chain that never calms still saves; neither means no save.
+ * Pass the result as load_ok to saveev_due(). `wanted` is saveev_due(.., 1) (a pure query);
+ * *wait_since (0 = not waiting) is the caller's state. */
+#define SAVE_LOAD_DEFER_MS 20000u
+int save_load_gate(uint32_t *wait_since, uint32_t now_ms, int wanted, int calm, int ok);
+
 /* ---- 2. console mode ---------------------------------------------------------------- */
 typedef struct {
 	uint8_t open;              /* host has the port open (DTR) */
