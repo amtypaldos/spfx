@@ -53,18 +53,19 @@ void eq_init(eq_t *q, float sr)
 	q->pre = q->tpre = 1.0f;
 }
 
-void eq_set_target(eq_t *q, const float v[EQ_BANDS], int on)
+void eq_set_target(eq_t *q, const float v[EQ_BANDS], int on, float headroom_db)
 {
 	float t[EQ_BANDS], boost = 0.0f;
-	int same = 1;
 	for (int b = 0; b < EQ_BANDS; b++) {
 		t[b] = on ? eq_fader_db(v[b]) : 0.0f;
-		if (t[b] != q->tdb[b]) same = 0;
+		q->tdb[b] = t[b];
 		if (t[b] > boost) boost = t[b];
 	}
-	if (same) return;
-	for (int b = 0; b < EQ_BANDS; b++) q->tdb[b] = t[b];
-	q->tpre = boost > 0.0f ? powf(10.0f, -boost / 20.0f) : 1.0f;
+	float cut = boost - (headroom_db > 0.0f ? headroom_db : 0.0f);
+	if (!(cut > 0.0f)) cut = 0.0f;
+	if (cut == q->cut) return;
+	q->cut = cut;
+	q->tpre = cut > 0.0f ? powf(10.0f, -cut / 20.0f) : 1.0f;
 }
 
 int eq_is_flat(const eq_t *q)

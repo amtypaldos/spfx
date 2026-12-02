@@ -878,7 +878,9 @@ void engine_process(engine_t *e, const float *in_l, const float *in_r, float *ou
 		process_chunk(e, L, R, m);
 
 		/* DAC mode EQ; leaving the mode ramps it back to flat first */
-		eq_set_target(&e->eq, e->run.eq, e->run.dac_mode && !e->run.dac_flat);
+		const float headroom = (1.0f - e->run.master) * 60.0f - /* the master_gain() taper */
+				       (e->run.in_gain_db > 0.0f ? e->run.in_gain_db : 0.0f);
+		eq_set_target(&e->eq, e->run.eq, e->run.dac_mode && !e->run.dac_flat, headroom);
 		if (!eq_is_flat(&e->eq)) eq_process(&e->eq, L, R, m);
 		/* DAC mode with nothing to shape: no soft limiter, the signal only meets the gains */
 		const int clean = e->run.dac_mode && eq_is_flat(&e->eq) && e->ingain_cur <= 1.0f;

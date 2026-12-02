@@ -4,7 +4,7 @@
 
 Hold PLAY alone for 3 s: the track LEDs fill T1 to T4 (0.6, 1.2, 1.8, 2.4 s), all eight LEDs flash, the output fades
 out and back. Effects are off; faders 1-4 are a low shelf at 80 Hz, peaks at 350 Hz and 3 kHz and a high shelf at
-10 kHz, +/-9 dB, flat within 4 % of the middle. A boost lowers the whole signal by the largest boost (headroom).
+10 kHz, +/-9 dB, flat within 4 % of the middle. A boost uses the room the master volume (and positive input gain) leaves; only the part that does not fit lowers the whole signal.
 Tap PLAY: EQ off / on (one LED walks across the track LEDs while off). Effect buttons, edit mode and presets do
 nothing; VOL, the jack-level hold and FN power-off work. The EQ values are saved, the mode is not.
 

@@ -44,6 +44,15 @@ static void test_hold_enters_and_leaves(void)
 	CHECK(eng.cfg.dac_mode == 0 && eng.cfg.global_bypass == 0);
 }
 
+static void test_parked_faders_leave_eq_flat(void)
+{
+	setup();
+	fad[0] = 0.0f; fad[1] = 1.0f; fad[2] = 0.8f; fad[3] = 0.0f;
+	hold(0, 200);
+	toggle_dac(); hold(0, 2000);
+	for (int b = 0; b < EQ_BANDS; b++) CHECK(eng.cfg.eq[b] == 0.5f); /* soft takeover: nothing jumps */
+}
+
 static void test_other_button_cancels(void)
 {
 	const int other[] = {BTN_VOLUP, BTN_T1, BTN_FWD, BTN_FN};
@@ -142,6 +151,21 @@ static void test_flat_is_bit_exact(void)
 	}
 }
 
+static void test_boost_uses_volume_headroom(void)
+{
+	/* volume at 0.75 = -15 dB: a full boost fits, so the band rises and the rest stays */
+	dac_on();
+	engine_set_master(&eng, 0.75f);
+	engine_set_eq(&eng, 0, 1.0f);
+	CHECK_NEAR(db(response(30.0f, 0.25f)), -15.0f + 9.0f, 0.7f);
+	CHECK_NEAR(db(response(12000.0f, 0.25f)), -15.0f, 0.5f);
+	/* 0.9 = -6 dB: only the 3 dB that does not fit comes off the whole signal */
+	engine_set_master(&eng, 0.9f);
+	CHECK_NEAR(db(response(30.0f, 0.25f)), -6.0f + 9.0f - 3.0f, 0.7f);
+	CHECK_NEAR(db(response(12000.0f, 0.25f)), -6.0f - 3.0f, 0.5f);
+	CHECK(response(30.0f, 1.0f) <= 1.0f);
+}
+
 static void test_eq_response(void)
 {
 	const float f[4] = {30.0f, 350.0f, 3000.0f, 18000.0f};
@@ -151,7 +175,7 @@ static void test_eq_response(void)
 		CHECK_NEAR(db(response(f[b], 0.25f)), -9.0f, 0.7f);
 		dac_on();
 		engine_set_eq(&eng, b, 1.0f);
-		/* a boost comes with the same pre-gain cut: the boosted band stays at unity ... */
+		/* at full volume there is no headroom: the boosted band stays at unity ... */
 		CHECK_NEAR(db(response(f[b], 0.25f)), 0.0f, 0.7f);
 		/* ... and the rest drops by it */
 		CHECK_NEAR(db(response(b < 2 ? 12000.0f : 100.0f, 0.25f)), -9.0f, 0.8f);
@@ -216,10 +240,12 @@ static void test_protocol_dac(void)
 int main(void)
 {
 	RUN(test_hold_enters_and_leaves);
+	RUN(test_parked_faders_leave_eq_flat);
 	RUN(test_other_button_cancels);
 	RUN(test_leds_fill_then_flash);
 	RUN(test_faders_are_eq_and_effects_locked);
 	RUN(test_flat_is_bit_exact);
+	RUN(test_boost_uses_volume_headroom);
 	RUN(test_eq_response);
 	RUN(test_protocol_dac);
 	T_DONE();

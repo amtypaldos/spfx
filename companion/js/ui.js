@@ -237,7 +237,9 @@ export function mountUI({ store, ctl, library, env }) {
     $('outMode').value = String(m.outMode ?? 0);
     $('dacOn').setAttribute('aria-pressed', String(m.dacMode));
     $('dacFlat').setAttribute('aria-pressed', String(m.dacFlat));
-    $('dacNote').hidden = !m.dacMode;
+    // DAC mode shows the EQ in place of everything that belongs to the effects
+    $('dacCard').hidden = !m.dacMode;
+    for (const id of ['gBypass', 'chainCard', 'slots']) $(id).hidden = m.dacMode;
     for (let b = 0; b < 4; b++) {
       const el = $(`eq${b}`), db = eqDb(m.eq[b]);
       setRange(el, m.eq[b]);
