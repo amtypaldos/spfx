@@ -2,7 +2,7 @@
 
 Evidence key: **[HW]** observed on the owner's SP-1 (owner-run; see the hardware log). **[HOST]** verified by automated tests on a development Mac. **[SRC]** from upstream source/docs or our own build output. **[UNTESTED]** built but never run. **[TODO]** not started. **[HW, owner report]** is the owner's summary by chat, with no console log or itemised results recorded.
 
-## DAC mode (branch `dac-mode`, after 2026.12.02) [HOST]; not run on hardware
+## 2026.12.03: DAC mode (branch `dac-mode`, pre-release) [HOST]; not run on hardware
 
 Hold PLAY 3 s: effects off, faders = 4-band EQ (`firmware/dsp/eq.c`), PLAY tap compares. With the EQ flat the soft
 limiter is skipped and the host test shows bit-exact samples at unity gains; on the device the trim, codec mixer and
