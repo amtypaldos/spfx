@@ -275,7 +275,7 @@ test('caps: a device without some features grays out exactly those (2026.11.25)'
 test('caps: rc6-style device (no caps field) and the demo default enable everything', () => {
   const m = createModel();
   assert.equal(m.caps, CAPS_RC6);
-  assert.deepEqual(unsupported(m), []);
+  assert.deepEqual(unsupported(m), ['dac']);   // newer than the rc6 set
   assert.deepEqual(unsupported({ ...m, caps: 0xFFFFFFFF }), []);
 });
 
@@ -290,5 +290,34 @@ test('caps: saveNow without the SAVE cap does not send and explains why', async 
   await ctl.saveNow(); await settle();
   assert.ok(!seen.includes(T.SAVE_NOW));
   assert.ok(notices.some((n) => /newer firmware/.test(n.text ?? n.msg ?? String(n))));
+  await ctl.disconnect();
+});
+
+test('dac mode: host setters, device events and STATE stay in step', async () => {
+  const { dev, tr, store, ctl } = rig();
+  await ctl.connect(tr, 'demo');
+  const m = store.model;
+  assert.equal(m.dacMode, false);
+  assert.equal(await ctl.setDac(true), RESULT.OK);
+  ctl.setEq(2, 0.8); await settle(10);
+  assert.equal(dev.s.dacMode, true); assert.ok(Math.abs(dev.s.eq[2] - 0.8) < 1e-3);
+  dev.deviceChange({ type: T.SET_EQ, band: 0, v: 0.1 });
+  dev.deviceChange({ type: T.SET_DAC, on: true, flat: true });
+  await settle(10);
+  assert.ok(Math.abs(store.model.eq[0] - 0.1) < 1e-3); assert.equal(store.model.dacFlat, true);
+  await ctl.refreshState(); await settle();
+  assert.equal(store.model.dacMode, true); assert.ok(Math.abs(store.model.eq[2] - 0.8) < 1e-3);
+  await ctl.disconnect();
+});
+
+test('dac mode: firmware without the cap grays it out and refuses the setters', async () => {
+  const dev = new MockDevice(fxTable, { rng: mulberry32(1), caps: CAPS_RC6 });
+  const tr = createLoopback(dev);
+  const store = new Store();
+  const ctl = new Controller(store, fxTable, { paceMs: 0, rateMs: 1 });
+  await ctl.connect(tr, 'demo');
+  assert.ok(unsupported(store.model).includes('dac'));
+  assert.equal(await ctl.setDac(true), RESULT.BAD_ARG);
+  assert.equal(store.model.dacMode, false);
   await ctl.disconnect();
 });

@@ -28,6 +28,7 @@ enum {
 	PT_SET_SLOT_FX = 0x10, PT_SET_PARAM = 0x11, PT_SET_WET = 0x12, PT_SET_BYPASS = 0x13,
 	PT_SET_GLOBAL_BYPASS = 0x14, PT_SET_MASTER = 0x15, PT_SET_INPUT_GAIN = 0x16,
 	PT_SET_ORDER = 0x17, PT_SET_BPM = 0x18, PT_SET_SYNC = 0x19, PT_SET_OUTPUT_MODE = 0x1A,
+	PT_SET_DAC = 0x1B, PT_SET_EQ = 0x1C,
 	PT_SAVE_NOW = 0x20, PT_FACTORY_RESET = 0x21, PT_SUBSCRIBE = 0x30,
 	PT_HELLO_RSP = 0x81, PT_FX_DESC = 0x82, PT_STATE = 0x83, PT_RESULT = 0x90,
 	PT_EVENT = 0xA0, PT_ADMISSION_ERROR = 0xA1, PT_METERS = 0xA2, PT_PRESET_LOADED = 0xA3
@@ -49,6 +50,7 @@ enum {
 #define PROTO_CAP_BATTERY     (1u << 3) /* METERS batt_pct */
 #define PROTO_CAP_SAVE        (1u << 4) /* SAVE_NOW has a storage backend */
 #define PROTO_CAP_POWER_FLAGS (1u << 5) /* METERS flags bits 1-2 */
+#define PROTO_CAP_DAC         (1u << 6) /* DAC mode: SET_DAC, SET_EQ, STATE bytes */
 #define PROTO_CAPS_RC6        0x3Fu     /* what a host assumes when caps is absent */
 
 /* ---- primitives (exposed for tests) ---- */
@@ -131,6 +133,7 @@ typedef struct {
 	/* device event rate limiting: wet[slot] and param[slot][idx] */
 	proto_fader_ev_t ev_wet[ENGINE_SLOTS];
 	proto_fader_ev_t ev_param[ENGINE_SLOTS][FX_MAX_PARAMS];
+	proto_fader_ev_t ev_eq[EQ_BANDS];
 
 	/* scratch buffers (no stack-heavy work, no globals) */
 	uint8_t body[PROTO_MAX_BODY];

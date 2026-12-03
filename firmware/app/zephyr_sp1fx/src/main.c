@@ -858,15 +858,20 @@ static enum out wanted_out(void)
 	return OUT_NONE;
 }
 
+static vol_dac_t g_dac_vol;                 /* DAC mode: headphone mixer raise */
+
 /* digital trim + CS42L42 mixer for the output in use and the jack mode (controls/volume.h) */
 static void apply_levels(enum out o)
 {
 	const out_levels_t lv = vol_out_levels(g_out_mode, o == OUT_HP);
 
+	const int shift = vol_dac_limit(&g_dac_vol, g_out_mode, o == OUT_HP);
+
 	trim_gain = powf(10.0f, (float)lv.trim_db / 20.0f);   /* audio thread reads one float */
 	if (cs42_cfg_ok) {
-		(void)cs42_hp_set_att((uint8_t)lv.mix_att_db, false);
+		(void)cs42_hp_set_att((uint8_t)(lv.mix_att_db - shift), false);
 	}
+	engine_set_headroom_hold(&eng, g_dac_vol.shift_db > 0);
 }
 
 static void apply_out(enum out o)
@@ -909,6 +914,34 @@ static void set_out_mode(uint8_t mode)
 	g_out_mode = mode;
 	proto.out_mode = mode;
 	apply_out(cur_out);
+}
+
+/* DAC mode: raise / lower the headphone mixer against the engine's digital headroom, muted.
+ * Order: on entry the digital drop comes first, on exit the codec goes down first. */
+static void dac_volume_tick(uint32_t now)
+{
+	const int want = vol_dac_step(&g_dac_vol, now, eng.cfg.dac_mode, g_out_mode,
+				      cur_out == OUT_HP && cs42_cfg_ok);
+
+	if (want < 0) {
+		return;
+	}
+	const out_levels_t lv = vol_out_levels(g_out_mode, cur_out == OUT_HP);
+	const bool was = g_out_enable;
+
+	if (want > 0) {
+		engine_set_headroom_hold(&eng, 1);
+	}
+	g_out_enable = false;
+	wait_silent();
+	const bool ok = !cs42_cfg_ok ||
+			cs42_hp_set_att((uint8_t)(lv.mix_att_db - want), cur_out == OUT_HP);
+
+	vol_dac_done(&g_dac_vol, now, want, ok);
+	engine_set_headroom_hold(&eng, g_dac_vol.shift_db > 0);
+	g_out_enable = was;
+	EV_PRINTF("C %u DAC mode: headphone mixer %d dB (%s)\r\n", now, lv.mix_att_db - g_dac_vol.shift_db,
+		  ok ? "ok" : "write failed");
 }
 
 static void dwt_enable(void)
@@ -1063,11 +1096,11 @@ static void cur_data(store_data_t *d)
 static int save_same(store_data_t *d, uint8_t *enc, uint16_t *n)
 {
 	cur_data(d);
-	*n = store_encode(d, enc, STORE_RECORD_BYTES - 1u);
+	*n = store_encode(d, enc, STORE_RECORD_BYTES - STORE_EXT_BYTES);
 	if (*n == 0u) {
 		return 0;
 	}
-	enc[(*n)++] = d->out_mode;   /* the journal extension counts too */
+	*n = (uint16_t)(*n + store_extension(d, enc + *n));   /* the journal extension counts too */
 	return *n == st_last_len && memcmp(enc, st_last_rec, *n) == 0;
 }
 
@@ -1125,7 +1158,7 @@ static void proto_host_change(void *uctx, uint8_t type)
 
 	switch (type) {
 	case PT_SET_PARAM: case PT_SET_WET: case PT_SET_MASTER: case PT_SET_INPUT_GAIN:
-	case PT_SET_BYPASS:
+	case PT_SET_BYPASS: case PT_SET_EQ:
 		saveev_tweak(&sev, now);
 		st_tweaks++;
 		break;
@@ -2101,10 +2134,14 @@ int main(void)
 		     boot_d.out_mode : OUT_MODE_HP;   /* rc5 default: always Headphones at start */
 	boot_d.out_mode = g_out_mode;
 	/* the loaded state counts as saved: no write at boot unless something really changes */
-	st_last_len = store_encode(&boot_d, st_last_rec, sizeof(st_last_rec));
+	st_last_len = store_encode(&boot_d, st_last_rec, sizeof(st_last_rec) - STORE_EXT_BYTES);
+	st_last_len = (uint16_t)(st_last_len + store_extension(&boot_d, st_last_rec + st_last_len));
 	saveev_init(&sev, k_uptime_get_32());   /* nothing to save at boot */
 	feed_wdt();
 	const int boot_rejected = engine_apply_config(&eng, &boot_d.cfg);
+	for (int b = 0; b < EQ_BANDS; b++) {
+		engine_set_eq(&eng, b, boot_d.cfg.eq[b]);   /* saved DAC-mode EQ; the mode starts off */
+	}
 
 	save_sched_init(&ssched);
 
@@ -2128,7 +2165,7 @@ int main(void)
 		.bpm = boot_d.bpm, .sync_on = boot_d.sync_on, .power_flags = proto_power_flags, .batt_pct = proto_batt_pct,
 		.on_host_change = proto_host_change, .out_mode = g_out_mode,
 		.caps = PROTO_CAP_SYNC | PROTO_CAP_OUT_LINE | PROTO_CAP_OUT_LOUD | PROTO_CAP_BATTERY |
-			PROTO_CAP_SAVE | PROTO_CAP_POWER_FLAGS,
+			PROTO_CAP_SAVE | PROTO_CAP_POWER_FLAGS | PROTO_CAP_DAC,
 	};
 
 	proto_init(&proto, &pc);
@@ -2218,6 +2255,7 @@ int main(void)
 	bool stable_marked = false;
 	uint32_t ev_preset = ui.preset_flash_until;
 	uint8_t ev_mode = (uint8_t)ui.mode;
+	uint8_t ev_dac = 0;
 	uint8_t ev_fx[4] = { eng.cfg.fx_id[0], eng.cfg.fx_id[1], eng.cfg.fx_id[2], eng.cfg.fx_id[3] };
 	struct shadow sh;
 
@@ -2356,7 +2394,10 @@ int main(void)
 		 * (host-side changes are classified in proto_host_change) ---- */
 		if (ui.change_seq != seen_change || (uint8_t)ui.mode != ev_mode) {
 			bool event = ui.preset_flash_until != ev_preset ||
-				     (ev_mode == UI_EDIT && ui.mode == UI_PERFORM);
+				     (ev_mode == UI_EDIT && ui.mode == UI_PERFORM) ||
+				     (ev_dac && !eng.cfg.dac_mode);   /* leaving DAC mode saves the EQ */
+
+			ev_dac = eng.cfg.dac_mode;
 
 			for (int s2 = 0; s2 < 4; s2++) {
 				event |= eng.cfg.fx_id[s2] != ev_fx[s2];
@@ -2434,6 +2475,9 @@ int main(void)
 				EV_PRINTF("C %u output -> %s\r\n", now, out_name[cur_out]);
 			}
 		}
+
+		stage(ST_HP_I2C);
+		dac_volume_tick(now);
 
 		/* ---- text diagnostics ---- */
 		stage(ST_DIAG);

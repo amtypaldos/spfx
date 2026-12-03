@@ -56,6 +56,11 @@ uint16_t store_encode(const store_data_t *d, uint8_t *payload, uint16_t cap);
 uint16_t store_payload_len(void); /* bytes store_encode() writes (v1 layout) */
 int store_decode(const uint8_t *payload, uint16_t len, uint16_t layout_version, store_data_t *out); /* 0 ok */
 
+/* Journal extension after the v1 payload: out_mode, then the DAC-mode EQ. Writes
+ * STORE_EXT_BYTES bytes to p and returns that count. */
+#define STORE_EXT_BYTES (1 + EQ_BANDS)
+uint16_t store_extension(const store_data_t *d, uint8_t *p);
+
 int store_init(store_t *s, flash_ops_t ops);
 /* 0 = loaded valid data; -1 = nothing valid (out gets defaults). Always sanitised. */
 int store_load(store_t *s, store_data_t *out);

@@ -1,5 +1,22 @@
 # SP-1 FX v1: integrated firmware bring-up (2026.11.25.2 newest)
 
+## DAC mode (branch `dac-mode`) -- NOT RUN ON HARDWARE
+
+Hold PLAY alone for 3 s: the track LEDs fill T1 to T4 (0.6, 1.2, 1.8, 2.4 s), all eight LEDs flash, the output fades
+out and back. Effects are off; faders 1-4 are a shelf at 120 Hz (+/-12 dB), peaks at 400 Hz and 3 kHz (+8/-10) and a
+shelf at 7 kHz (+10/-12), flat within 4 % of the middle. Every fader movement changes its band at once (scaled until
+the fader and the value meet). The engine runs 12 dB lower in DAC mode; on the Headphones setting the CS42L42 mixer goes
+from 30 to 18 dB to match (Loud, Line out and speaker are not raised: 12 dB quieter). The 1 dB register step is assumed.
+Tap PLAY: EQ off / on (one LED walks across the track LEDs while off). Effect buttons, edit mode and presets do
+nothing; VOL, the jack-level hold and FN power-off work. The EQ values are saved, the mode is not.
+
+Test at low volume, first with the earphones out of your ears: 1. tap PLAY still toggles bypass; release the hold early:
+nothing changes. 2. on Headphones, enter and leave while music plays: the flat level should match and nothing may jump
+loud (if it is clearly louder or quieter in DAC mode, the codec step assumption is wrong: stop and report). 3. each
+fader: audible at once, bass hits, the rest does not duck; try near full volume for distortion. 4. unplug / replug and
+switch jack level while in DAC mode: no jump. 5. leave, save, power cycle: starts normal; enter again: the EQ is back.
+6. console `d`: note the load and the "DAC mode: headphone mixer" lines. 7. companion from this branch follows the device.
+
 ## 2026.11.25.2 = 2026.11.25 + jack level from VOL+/VOL- -- NOT RUN ON HARDWARE
 
 | | |

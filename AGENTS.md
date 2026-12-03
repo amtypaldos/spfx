@@ -62,7 +62,7 @@ Project: **SP-1 FX**, custom real-time multi-effects firmware for the Teenage En
 ## Releases
 Date-based from 2026.11.25 on: `YYYY.MM.DD` (`.2`, `.3` for more on the same day), git tag `vYYYY.MM.DD`, firmware string
 `sp1fx-YYYY.MM.DD`, published as GitHub releases (assets: `.bin`, `.elf`, companion zip, `BINARY_NOTICES.md`, `SHA256SUMS`).
-Earlier names: `v1-rc1`..`v1-rc6`. Untested releases are marked as GitHub pre-releases. Newest published: `v2026.11.25.2`; `v2026.12.02` is being released (CPU savings, effects at wet 0 stop running, build id in the banner, guard 95 %, save gate, new effect defaults, four-filter family). The release flow: tag locally, build from the tagged clean tree (plain banner), owner tests that exact image, then push the tag and publish. Owner report 2026-12-01 on `v2026.11.25.2`: "works REALLY WELL now", no log, not itemised. Owner report
+Earlier names: `v1-rc1`..`v1-rc6`. Untested releases are marked as GitHub pre-releases. Published as pre-releases: `v2026.12.02` (CPU savings, effects at wet 0 stop running, build id in the banner, guard 95 %, save gate, new effect defaults, four-filter family) and `v2026.12.03` (adds DAC mode, tagged on branch `dac-mode`, not yet merged to main, not run on hardware). Last full release: `v2026.11.25.2`. The release flow: tag locally, build from the tagged clean tree (plain banner), owner tests that exact image, then push the tag and publish. Owner report 2026-12-01 on `v2026.11.25.2`: "works REALLY WELL now", no log, not itemised. Owner report
 (2026-11-25): "Everything has been tested and it's a little buggy but works decently well" (image not named, recorded as the latest;
 bugs not yet itemised; no console log recorded).
 

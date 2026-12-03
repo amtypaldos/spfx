@@ -80,3 +80,45 @@ int vol_next_out_mode(int mode)
 	default: return OUT_MODE_HP;
 	}
 }
+
+int vol_dac_shift_db(int mode, int jack)
+{
+	if (!jack) return 0;
+	int room = vol_out_levels(mode, 1).mix_att_db - OUT_LOUD_MIX_ATT_DB;
+	if (room < 0) room = 0;
+	return room < OUT_DAC_SHIFT_DB ? room : OUT_DAC_SHIFT_DB;
+}
+
+int vol_dac_step(vol_dac_t *s, uint32_t now, int dac_mode, int mode, int jack)
+{
+	const int want = dac_mode ? vol_dac_shift_db(mode, jack) : 0;
+	if (want == s->shift_db) {
+		s->waiting = 0;
+		return -1;
+	}
+	const int up = want > s->shift_db;
+	if (!s->waiting) {
+		s->waiting = 1;
+		s->t0 = now;
+		s->wait_ms = up ? OUT_DAC_SHIFT_DELAY_MS : 0u;
+	} else if (!up && s->wait_ms == OUT_DAC_SHIFT_DELAY_MS) {
+		s->wait_ms = 0u; /* a pending raise turned into a lowering: now */
+	}
+	return now - s->t0 >= s->wait_ms ? want : -1;
+}
+
+void vol_dac_done(vol_dac_t *s, uint32_t now, int shift_db, int ok)
+{
+	if (ok || shift_db > s->shift_db) s->shift_db = shift_db; /* a half-done raise counts */
+	s->waiting = !ok;
+	s->t0 = now;
+	s->wait_ms = OUT_DAC_RETRY_MS;
+}
+
+int vol_dac_limit(vol_dac_t *s, int mode, int jack)
+{
+	const int max = vol_dac_shift_db(mode, jack);
+	if (s->shift_db > max) s->shift_db = max;
+	s->waiting = 0;
+	return s->shift_db;
+}

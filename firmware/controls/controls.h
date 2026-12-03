@@ -36,6 +36,7 @@ typedef enum {
 	GE_CHAN_DOWN,     /* arg = slot: a channel button went down (for UI) */
 	GE_CHAN_UP,       /* arg = slot */
 	GE_CYCLE_PRESET,  /* arg = +1/-1: FN + rocker (repeats while held) */
+	GE_DAC_MODE,      /* PLAY held alone GESTURE_PLAY_HOLD_MS: enter / leave DAC mode */
 	GE_OUT_LEVEL      /* VOL+ and VOL- held together GESTURE_VOL_BOTH_MS: next headphone-jack level */
 } gesture_type;
 
@@ -57,6 +58,10 @@ typedef struct {
 /* VOL+ and VOL- held together this long = next output level (owner request, 2026.11.25.2).
  * While both are down the volume does not repeat; one event per hold. */
 #define GESTURE_VOL_BOTH_MS 3000u
+/* PLAY held alone this long = enter / leave DAC mode (owner request). Any other button during
+ * the hold cancels it. From GESTURE_TAP_MAX_MS the track LEDs fill, one more per step. */
+#define GESTURE_PLAY_HOLD_MS 3000u
+#define GESTURE_PLAY_STEP_MS 600u
 #define GESTURE_MAX_EVENTS 8
 
 typedef struct {
@@ -83,6 +88,7 @@ int gesture_update(gesture_t *g, uint16_t mask, uint32_t now_ms, gesture_event_t
 /* ---- soft takeover ------------------------------------------------------ */
 #define TAKEOVER_WINDOW 0.025f   /* close enough to pick up */
 #define TAKEOVER_DEADBAND 0.004f /* ignore ADC jitter once picked up */
+#define TAKEOVER_SCALE_DEADBAND 0.01f /* smallest movement before pickup (DAC mode) */
 
 typedef struct {
 	float value;      /* logical value (what the DSP uses) */
@@ -95,6 +101,9 @@ typedef struct {
 
 void takeover_arm(takeover_t *t, float logical_value);
 /* Returns 1 if the logical value changed (written to *value_out). */
+/* As takeover_update, but before pickup every movement already changes the value in the same
+ * direction (no dead travel, no jump): DAC-mode EQ. Returns 1 when *out is a new value. */
+int takeover_scale_update(takeover_t *t, float phys, float *out);
 int takeover_update(takeover_t *t, float phys, float *value_out);
 
 #endif

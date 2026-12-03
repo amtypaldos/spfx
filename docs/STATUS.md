@@ -2,6 +2,12 @@
 
 Evidence key: **[HW]** observed on the owner's SP-1 (owner-run; see the hardware log). **[HOST]** verified by automated tests on a development Mac. **[SRC]** from upstream source/docs or our own build output. **[UNTESTED]** built but never run. **[TODO]** not started. **[HW, owner report]** is the owner's summary by chat, with no console log or itemised results recorded.
 
+## 2026.12.03: DAC mode (branch `dac-mode`, pre-release) [HOST]; not run on hardware
+
+Hold PLAY 3 s: effects off, faders = 4-band EQ (`firmware/dsp/eq.c`), PLAY tap compares. With the EQ flat the soft
+limiter is skipped and the host test shows bit-exact samples at unity gains; on the device the trim, codec mixer and
+volume still apply. EQ values are saved in a journal extension; the mode is not. The companion has a DAC mode card (protocol: SET_DAC, SET_EQ, caps bit DAC). CPU cost not measured. Test steps: `docs/BRINGUP_SP1FX.md`.
+
 **Current state (2026-12-01):** the next release is `2026.12.02` (renamed from 2026.12.01, which was never tagged): 2026.11.25.2 plus engine CPU savings,
 effects at wet 0 stop running, the device announcing a build id, the overload guard at 95 %, the save gate, new effect defaults and the four-filter family. Owner report (2026-12-01, by chat) on the build before the version bump:
 "looks like it's working as expected" [HW, owner report]; no console log yet. The newest published release is `v2026.11.25.2` (adds the VOL+/VOL- hold for the jack level). Owner report
@@ -11,6 +17,12 @@ firmware (that image) and the companion work decently well, with some minor bugs
 [HW, owner report]. Not covered by that report and unchanged: sync with external gear (not separately confirmed),
 image B (USB audio return to host, a separate bring-up image), Windows (expected not to work), and every calculated or
 uncalibrated value (jack levels, battery %, declared effect CPU costs).
+
+Second EQ design (replaces the first, which ducked the signal for every boost): fixed 12 dB digital headroom with the
+headphone codec raised to match (Headphones only, never above the Loud codec level; ordered so a transition is never
+louder), bass shelf 120 Hz +/-12 dB, 400 Hz and 3 kHz peaks, 7 kHz shelf, and faders that act on the first movement.
+Worst case: +12 dB over the normal Headphones maximum, with master at full and a full boost (calculated). Host tests
+only; owner report on the first design: bass did nothing in Loud mode.
 
 ## Overload guard limit 85 % -> 95 %, and saves wait for a calm moment
 

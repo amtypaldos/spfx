@@ -45,6 +45,7 @@
 #define SP1FX_ENGINE_H
 
 #include "fx.h"
+#include "eq.h"
 #include <stdint.h>
 
 #define ENGINE_SLOTS 4
@@ -58,6 +59,10 @@ typedef struct {
 	uint8_t global_bypass;
 	float in_gain_db;                                      /* -12..+12 */
 	float master;                                          /* 0..1, dB taper */
+	/* DAC mode: effects off, input -> 4-band EQ -> master. A device setting, not part of a preset
+	 * or of the protocol STATE: engine_apply_config() keeps the current values of these three. */
+	uint8_t dac_mode, dac_flat;                            /* dac_flat: EQ switched off for comparison */
+	float eq[EQ_BANDS];                                    /* fader positions 0..1, 0.5 = flat */
 } engine_config_t;
 
 typedef enum {
@@ -157,9 +162,11 @@ struct engine_s {
 	uint32_t shed_clear_ack;
 	float k_mix, k_in, k_gain, k_master, k_duck;
 	float duck_cur;
+	eq_t eq;
 
 	/* ---- shared single-word fields */
 	volatile uint8_t duck;         /* control: 1 = fade output to silence (~20 ms), 0 = back */
+	volatile uint8_t headroom_hold;/* control: keep the DAC-mode digital headroom (codec raised) */
 	volatile uint32_t ack_post;    /* audio: newest post whose effects are all initialised */
 	volatile uint32_t shed_clear_req; /* control: ++ to undo the overload guard's actions */
 
@@ -223,8 +230,15 @@ void engine_set_param(engine_t *e, int slot, int idx, float norm);
 void engine_set_wet(engine_t *e, int slot, float wet);
 void engine_set_bypass(engine_t *e, int slot, int bypass);
 void engine_set_global_bypass(engine_t *e, int on);
+/* Keep EQ_HEADROOM_DB of digital level drop even outside DAC mode, while the app still has the
+ * headphone codec raised, so leaving the mode can never jump loud. */
+void engine_set_headroom_hold(engine_t *e, int on);
 void engine_set_input_gain_db(engine_t *e, float db);
 void engine_set_master(engine_t *e, float v);
+/* DAC mode and its EQ (see engine_config_t). */
+void engine_set_dac(engine_t *e, int on);
+void engine_set_dac_flat(engine_t *e, int flat);
+void engine_set_eq(engine_t *e, int band, float norm);
 /* Fade the output to silence (and back). Used around preset swaps so tails are not cut with a click. */
 void engine_set_duck(engine_t *e, int on);
 int engine_set_order(engine_t *e, const uint8_t order[ENGINE_SLOTS]); /* 0 ok, -1 invalid */

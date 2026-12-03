@@ -49,19 +49,45 @@
         <div class="card" aria-labelledby="gTitle">
           <h2 id="gTitle">Global</h2>
           <div class="global">
-            <button id="gBypass" class="toggle" type="button" aria-pressed="false"><span class="sw" aria-hidden="true"></span><span>Global bypass</span></button>
-            <div class="ctl"><div class="top"><label class="name" for="master">Master volume</label><span class="val" id="masterVal"></span></div><input id="master" type="range" min="0" max="200" step="1" value="150"></div>
-            <div class="ctl"><div class="top"><label class="name" for="gain">Input gain</label><span class="val" id="gainVal"></span></div><input id="gain" type="range" min="-120" max="120" step="1" value="0"></div>
-            <label class="field">BPM<input id="bpm" type="number" min="30" max="300" step="0.1" value="120" inputmode="decimal"></label>
-            <button id="gSync" class="toggle" type="button" aria-pressed="false" aria-describedby="syncHelp"><span class="sw" aria-hidden="true"></span><span>Sync clock</span></button>
-            <p class="hint" id="syncHelp">Sends MIDI clock (ring) and Pocket Operator pulses (tip) from the SP-1's sync jack at the BPM above. The on/off state is remembered by the device.</p>
-            <label class="field" for="outMode">Headphone jack level<select id="outMode" aria-describedby="lineHelp">
-              <option value="0">Headphones (normal)</option>
-              <option value="2">Loud (+15 dB)</option>
-              <option value="1">Line out (+36 dB, speakers only)</option></select></label>
-            <p class="hint" id="lineHelp"><strong>Loud and Line out can hurt your ears on headphones.</strong> Line out is for a powered speaker or mixer input only. Levels are calculated, not measured. Going louder first lowers the volume so nothing jumps; raise it slowly with VOL+. Every power-up starts at Headphones, and plugging something into the jack also returns to Headphones.</p>
+            <div class="mode-switches">
+              <button id="gBypass" class="toggle" type="button" aria-pressed="false"><span class="sw" aria-hidden="true"></span><span>Global bypass</span></button>
+              <button id="dacOn" class="toggle" type="button" aria-pressed="false" aria-describedby="dacHelp"><span class="sw" aria-hidden="true"></span><span>DAC mode</span></button>
+            </div>
+            <div class="global-levels">
+              <div class="ctl"><div class="top"><label class="name" for="master">Master volume</label><span class="val" id="masterVal"></span></div><input id="master" type="range" min="0" max="200" step="1" value="150"></div>
+              <div class="ctl"><div class="top"><label class="name" for="gain">Input gain</label><span class="val" id="gainVal"></span></div><input id="gain" type="range" min="-120" max="120" step="1" value="0"></div>
+              <label class="field">BPM<input id="bpm" type="number" min="30" max="300" step="0.1" value="120" inputmode="decimal"></label>
+            </div>
+            <div class="global-outputs">
+              <div class="setting">
+                <button id="gSync" class="toggle" type="button" aria-pressed="false" aria-describedby="syncHelp"><span class="sw" aria-hidden="true"></span><span>Sync clock</span></button>
+                <p class="hint" id="syncHelp">Sends MIDI clock (ring) and Pocket Operator pulses (tip) from the SP-1's sync jack at the BPM above. The on/off state is remembered by the device.</p>
+              </div>
+              <div class="setting">
+                <label class="field" for="outMode">Headphone jack level<select id="outMode" aria-describedby="lineHelp">
+                  <option value="0">Headphones (normal)</option>
+                  <option value="2">Loud (+15 dB)</option>
+                  <option value="1">Line out (+36 dB, speakers only)</option></select></label>
+                <p class="hint" id="lineHelp"><strong>Loud and Line out can hurt your ears on headphones.</strong> Line out is for a powered speaker or mixer input only. Levels are calculated, not measured. Going louder first lowers the volume so nothing jumps; raise it slowly with VOL+. Every power-up starts at Headphones, and plugging something into the jack also returns to Headphones.</p>
+              </div>
+            </div>
             <p class="hint caps" id="capsHint" role="status" hidden></p>
           </div>
+        </div>
+
+        <div id="dacCard" class="card" aria-labelledby="dacTitle" hidden>
+          <h2 id="dacTitle">DAC mode EQ</h2>
+          <p class="hint dac-intro" id="dacHelp">The SP-1 as a headphone DAC: effects off, 4-band EQ. Switch back with DAC mode above, or hold PLAY for 3 s on the device.</p>
+          <div class="dac-switches">
+            <button id="dacFlat" class="toggle" type="button" aria-pressed="false"><span class="sw" aria-hidden="true"></span><span>EQ off (compare)</span></button>
+          </div>
+          <div class="dac-eq">
+            <div class="ctl"><div class="top"><label class="name" for="eq0">Bass <small>120 Hz</small></label><span class="val" id="eqVal0"></span></div><input id="eq0" type="range" min="0" max="200" step="1" value="100"></div>
+            <div class="ctl"><div class="top"><label class="name" for="eq1">Low mid <small>400 Hz</small></label><span class="val" id="eqVal1"></span></div><input id="eq1" type="range" min="0" max="200" step="1" value="100"></div>
+            <div class="ctl"><div class="top"><label class="name" for="eq2">Presence <small>3 kHz</small></label><span class="val" id="eqVal2"></span></div><input id="eq2" type="range" min="0" max="200" step="1" value="100"></div>
+            <div class="ctl"><div class="top"><label class="name" for="eq3">Treble <small>7 kHz</small></label><span class="val" id="eqVal3"></span></div><input id="eq3" type="range" min="0" max="200" step="1" value="100"></div>
+          </div>
+          <p class="hint dac-foot">On the headphone setting DAC mode is as loud as normal when flat, and boosts add up to 12 dB on top: turn the volume down before boosting. On Loud, Line out and the speaker it is 12 dB quieter than normal. The EQ is saved on the device, which always starts in normal mode.</p>
         </div>
 
         <div class="card" aria-labelledby="lvTitle">
@@ -72,7 +98,7 @@
           </div>
         </div>
 
-        <div class="card" aria-labelledby="chTitle">
+        <div id="chainCard" class="card" aria-labelledby="chTitle">
           <h2 id="chTitle">Signal chain</h2>
           <p class="hint" style="margin:0 0 12px">Audio flows left to right through the slots in this order.</p>
           <ol id="chain" class="chain" aria-label="Signal chain order"></ol>

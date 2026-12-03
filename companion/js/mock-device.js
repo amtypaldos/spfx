@@ -19,7 +19,7 @@ export function mulberry32(seed) {
 
 export class MockDevice {
   /** @param fxTable canonical table (see fx.js). */
-  constructor(fxTable, { rng = Math.random, fw = 'mock-0.1 (simulated)', poolBytes = POOL_BYTES, cpuBudget = CPU_BUDGET, caps = CAPS_RC6 } = {}) {
+  constructor(fxTable, { rng = Math.random, fw = 'mock-0.1 (simulated)', poolBytes = POOL_BYTES, cpuBudget = CPU_BUDGET, caps = CAPS_RC6 | CAP.DAC } = {}) {
     this.fx = fxTable; this.rng = rng; this.fw = fw; this.pool = poolBytes; this.cpuBudget = cpuBudget; this.caps = caps;
     this.decoder = new FrameDecoder();
     this.onOutput = null;            // (Uint8Array) => void
@@ -40,7 +40,7 @@ export class MockDevice {
       fxId: initial.map(idOf), bypass: [true, true, true, true], order: [0, 1, 2, 3], globalBypass: false, syncOn: false, outMode: 0,
       inGainCdB: 0, master: 0.75, bpm10: 1200, wet: [1, 1, 1, 1],
       params: Array.from({ length: 4 }, () => fx.map((f) => [0, 1, 2, 3].map((i) => (f.params[i] ? defaultNorm(f.params[i]) : 0)))),
-      uiMode: 0, editSlot: 0,
+      uiMode: 0, editSlot: 0, dacMode: false, dacFlat: false, eq: [0.5, 0.5, 0.5, 0.5],
     };
     for (let i = 0; i < 4; i++) this.s.wet[i] = fx[this.s.fxId[i]].mixMode === 'send' ? 0.3 : 1;
   }
@@ -86,6 +86,12 @@ export class MockDevice {
       case T.SET_OUTPUT_MODE:
         if ((g.mode === 1 && !(this.caps & CAP.OUT_LINE)) || (g.mode === 2 && !(this.caps & CAP.OUT_LOUD))) return RESULT.BAD_ARG;
         s.outMode = g.mode; return RESULT.OK;
+      case T.SET_DAC:
+        if (!(this.caps & CAP.DAC)) return RESULT.BAD_ARG;
+        s.dacMode = g.on; s.dacFlat = g.on && g.flat; return RESULT.OK;
+      case T.SET_EQ:
+        if (!(this.caps & CAP.DAC)) return RESULT.BAD_ARG;
+        s.eq[g.band] = g.v; return RESULT.OK;
       default: return RESULT.BAD_ARG;
     }
   }
@@ -106,7 +112,7 @@ export class MockDevice {
         if (m.idx >= this.fx.length) this._result(m, RESULT.BAD_ARG, seq);
         else this._emit(descFromFx(this.fx[m.idx]), seq);
         break;
-      case T.GET_STATE: this._emit({ type: T.STATE, ...this.s, fxCount: this.fx.length }, seq); break;
+      case T.GET_STATE: this._emit({ type: T.STATE, ...this.s, eq: this.caps & CAP.DAC ? this.s.eq : undefined, fxCount: this.fx.length }, seq); break;
       case T.SAVE_NOW: this._result(m, this.caps & CAP.SAVE ? RESULT.OK : RESULT.STORAGE, seq); break;
       case T.FACTORY_RESET:
         if (m.confirm !== FACTORY_RESET_CONFIRM) { this._result(m, RESULT.BAD_ARG, seq); break; }

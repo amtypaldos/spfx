@@ -12,7 +12,7 @@ export function createModel() {
     synced: false,                 // true once a STATE has been received
     slots: Array.from({ length: SLOT_COUNT }, () => ({ fx: 0, bypass: false, wet: 1, params: [] })),
     order: [0, 1, 2, 3],
-    globalBypass: false, syncOn: false, outMode: 0, inGainDb: 0, master: 0.75, bpm: 120,
+    globalBypass: false, syncOn: false, outMode: 0, dacMode: false, dacFlat: false, eq: [0.5, 0.5, 0.5, 0.5], inGainDb: 0, master: 0.75, bpm: 120,
     uiMode: 0, editSlot: 0,
     meters: { inPeak: 0, outPeak: 0, cpuPct: 0, cpuPeakPct: 0, memUsed: 0, inClips: 0, outClips: 0, underruns: 0, overruns: 0, nanEvents: 0 },
   };
@@ -30,6 +30,7 @@ export function unsupported(m) {
   if (!hasCap(m, CAP.OUT_LOUD)) u.push('outMode:2');
   if (!hasCap(m, CAP.BATTERY)) u.push('battery');
   if (!hasCap(m, CAP.SAVE)) u.push('save');
+  if (!hasCap(m, CAP.DAC)) u.push('dac');
   return u;
 }
 
@@ -46,6 +47,8 @@ export function applyState(m, s) {
   m.globalBypass = s.globalBypass;
   m.syncOn = !!s.syncOn;
   m.outMode = [0, 1, 2].includes(s.outMode) ? s.outMode : 0;
+  m.dacMode = !!s.dacMode; m.dacFlat = !!s.dacFlat;
+  m.eq = s.eq ? s.eq.slice() : [0.5, 0.5, 0.5, 0.5];
   m.inGainDb = s.inGainCdB / 100;
   m.master = s.master;
   m.bpm = s.bpm10 / 10;
@@ -70,6 +73,8 @@ export function applySetter(m, g) {
     case T.SET_BPM: m.bpm = g.bpm10 / 10; break;
     case T.SET_SYNC: m.syncOn = g.on; break;
     case T.SET_OUTPUT_MODE: m.outMode = g.mode; break;
+    case T.SET_DAC: m.dacMode = g.on; m.dacFlat = g.on && g.flat; break;
+    case T.SET_EQ: m.eq = m.eq.map((v, i) => (i === g.band ? g.v : v)); break;
     default: return false;
   }
   return true;
